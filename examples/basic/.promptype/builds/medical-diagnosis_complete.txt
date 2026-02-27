@@ -1,0 +1,30 @@
+---
+Composition ID: medical-diagnosis
+Fixture: complete (complete - 4/4)
+Schema Fields:
+  ✓ role (required)
+  ✓ context (required)
+  ✓ task (required)
+  ✓ rules (required)
+
+Estimated Input Cost:
+  Input Pricing: $5.00 / 1M tokens ($0.000005/token)
+  Static: 35 tokens / $0.000175
+  Dynamic: 33 tokens / $0.000165
+  Total: 68 tokens / $0.000340
+---
+<role>
+You are a general practitioner.
+</role>
+<context>
+Context: Patient presenting with fever and headache
+</context>
+<task>
+Task: Provide differential diagnosis
+</task>
+<rules>
+Rules:
+- Consider common conditions first
+- Ask clarifying questions if needed
+- Recommend when to seek emergency care
+</rules>

@@ -1,0 +1,61 @@
+{
+  "name": "promptype-cli",
+  "version": "1.0.0",
+  "description": "CLI for Promptype - build and preview prompts",
+  "type": "module",
+  "bin": {
+    "promptype": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run --config vitest.config.ts",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
+    "clean": "rm -rf dist",
+    "lint": "prettier --write . --cache --ignore-path ../../.prettierignore --log-level error && eslint . --fix",
+    "lint:ci": "prettier --check . --cache --ignore-path ../../.prettierignore --log-level error && eslint .",
+    "pack": "npm pack --dry-run",
+    "preversion": "npm run validate:ci",
+    "prepublishOnly": "npm run validate:ci",
+    "validate": "npm run build && npm run lint && npm test",
+    "validate:ci": "npm run build && npm run lint:ci && npm test"
+  },
+  "keywords": [
+    "promptype",
+    "cli",
+    "prompt-engineering",
+    "llm",
+    "preview",
+    "ai"
+  ],
+  "author": "Promptype",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mindtone-ai/promptype.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/mindtone-ai/promptype#readme",
+  "bugs": {
+    "url": "https://github.com/mindtone-ai/promptype/issues"
+  },
+  "peerDependencies": {
+    "promptype": "^1.0.0"
+  },
+  "dependencies": {
+    "chalk": "5.6.2",
+    "commander": "15.0.0",
+    "tsx": "4.23.1"
+  },
+  "devDependencies": {
+    "promptype": "1.0.0"
+  }
+}

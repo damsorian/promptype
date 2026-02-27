@@ -1,0 +1,74 @@
+{
+  "name": "promptype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prompt Engineering Framework for TypeScript",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "npm run build:packages && npm run build:examples",
+    "build:packages": "npm run build -w promptype && npm run build -w promptype-cli",
+    "build:examples": "npm run build -w promptype-example-basic --if-present",
+    "cli:cases": "npm run cases:all -w promptype-example-cli-cases",
+    "cli:cases:error": "npm run case:config-error -w promptype-example-cli-cases",
+    "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:ci": "npm run lint:ci --workspaces --if-present",
+    "validate": "npm run build && npm run lint && npm run test",
+    "validate:ci": "npm run build && npm run lint:ci && npm run test && npm run cli:cases",
+    "pack": "npm run pack --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present",
+    "clean:npm": "rm -rf node_modules */*/node_modules package-lock.json */*/package-lock.json",
+    "clean:all": "npm run clean && npm run clean:npm",
+    "prepare": "npx simple-git-hooks"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npm run validate"
+  },
+  "keywords": [
+    "prompt-engineering",
+    "llm",
+    "typescript",
+    "ai",
+    "cli",
+    "promptype"
+  ],
+  "author": "Promptype",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mindtone-ai/promptype.git"
+  },
+  "homepage": "https://github.com/mindtone-ai/promptype#readme",
+  "bugs": {
+    "url": "https://github.com/mindtone-ai/promptype/issues"
+  },
+  "devDependencies": {
+    "@lavamoat/allow-scripts": "5.1.0",
+    "@lavamoat/preinstall-always-fail": "3.0.0",
+    "@types/node": "25.3.2",
+    "@vitest/coverage-v8": "4.1.10",
+    "eslint": "10.7.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-prettier": "5.5.6",
+    "globals": "17.7.0",
+    "prettier": "3.8.1",
+    "simple-git-hooks": "2.13.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.56.1",
+    "vitest": "4.1.10"
+  },
+  "lavamoat": {
+    "allowScripts": {
+      "@lavamoat/preinstall-always-fail#3.0.0": false,
+      "simple-git-hooks#2.13.1": false,
+      "vitest>vite>tsx>esbuild#0.28.1": false
+    }
+  }
+}

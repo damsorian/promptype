@@ -1,0 +1,19 @@
+{
+  "name": "promptype-example-basic",
+  "version": "1.0.0",
+  "description": "Basic example of Promptype components, compositions, and CLI",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "tsx ../../packages/cli/src/index.ts build",
+    "build:no-metadata": "tsx ../../packages/cli/src/index.ts build --no-metadata"
+  },
+  "dependencies": {
+    "promptype": "*",
+    "promptype-cli": "*",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "tsx": "4.23.1"
+  }
+}
