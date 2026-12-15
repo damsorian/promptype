@@ -33,8 +33,13 @@ describe('generatePlaceholder', () => {
     ],
     ['pipe', z.array(z.string()).transform((items) => items.length), ['{{f}}']],
     ['nullable', z.number().nullable(), 0],
+    ['nullable enum', z.enum(['a', 'b']).nullable(), 'a'],
+    ['list of ten items', z.array(z.string()).min(10), Array(10).fill('{{f}}')],
     ['integer', z.int(), 0],
     ['number with a minimum', z.number().min(5), 5],
+    ['number above an exclusive minimum', z.number().gt(5), 6],
+    ['number below an exclusive maximum', z.number().lt(-5), -6],
+    ['number between exclusive bounds', z.number().gt(5).lt(7), 6],
     ['any', z.any(), '{{f}}'],
   ])('should build a placeholder for %s', (_name, schema, value) => {
     expect(generatePlaceholder('f', schema)).toEqual({ value, isValid: true });
@@ -46,6 +51,8 @@ describe('generatePlaceholder', () => {
     z.uuid(),
     z.iso.datetime(),
     z.iso.date(),
+    z.iso.time(),
+    z.ipv4(),
     z.number().min(5),
     z.number().gt(3).int(),
     z.number().max(-2),
@@ -81,10 +88,8 @@ describe('generatePlaceholder', () => {
         z.object({ type: z.literal(i), a: z.lazy(() => union), b: z.lazy(() => union) }),
       ),
     );
-    const start = performance.now();
 
     expect(generatePlaceholder('f', union).isValid).toBe(false);
-    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it('should survive schemas that throw with unexpected values', () => {

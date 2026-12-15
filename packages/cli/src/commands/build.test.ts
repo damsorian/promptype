@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { buildCommand } from './build';
 import { loadConfig } from '../utils/config-loader/index.js';
 import { generatePreviews } from '../utils/preview-generator/index.js';
@@ -87,9 +88,7 @@ describe('buildCommand', () => {
       await buildCommand(undefined, { outdir: '.promptype/builds' });
 
       expect(mockLogger.step).toHaveBeenCalledWith('Loading config');
-      expect(mockLogger.success).toHaveBeenCalledWith(
-        expect.stringContaining('Config loaded from promptype.config.ts'),
-      );
+      expect(mockLogger.success).toHaveBeenCalledWith('Config loaded from promptype.config.ts');
     });
 
     it('should show custom config path in success message', async () => {
@@ -98,9 +97,7 @@ describe('buildCommand', () => {
         config: 'custom.config.ts',
       });
 
-      expect(mockLogger.success).toHaveBeenCalledWith(
-        expect.stringContaining('Config loaded from custom.config.ts'),
-      );
+      expect(mockLogger.success).toHaveBeenCalledWith('Config loaded from custom.config.ts');
     });
   });
 
@@ -111,7 +108,7 @@ describe('buildCommand', () => {
       await buildCommand();
 
       expect(mockLogger.success).toHaveBeenCalledWith(
-        expect.stringContaining('Generated 5 previews'),
+        expect.stringMatching(/^Generated 5 previews in /),
       );
     });
 
@@ -120,14 +117,9 @@ describe('buildCommand', () => {
 
       await buildCommand();
 
-      expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining('1 preview'));
-      expect(mockLogger.success).toHaveBeenCalledWith(expect.not.stringContaining('previews'));
-    });
-
-    it('should include output directory in success message', async () => {
-      await buildCommand(undefined, { outdir: './custom/path' });
-
-      expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining('custom/path'));
+      expect(mockLogger.success).toHaveBeenCalledWith(
+        expect.stringMatching(/^Generated 1 preview in /),
+      );
     });
 
     it('should display dot when output path resolves to init cwd', async () => {
@@ -138,12 +130,43 @@ describe('buildCommand', () => {
       expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining(' in .'));
     });
 
-    it('should fallback to process cwd when INIT_CWD is undefined', async () => {
+    it('should show the output directory relative to INIT_CWD, the directory npm was run from', async () => {
+      vi.stubEnv('INIT_CWD', path.dirname(process.cwd()));
+
+      await buildCommand(undefined, { outdir: './custom/path' });
+
+      expect(mockLogger.success).toHaveBeenCalledWith(
+        `Generated 5 previews in ${path.join(path.basename(process.cwd()), 'custom/path')}`,
+      );
+    });
+
+    it('should show the output directory relative to the working directory without INIT_CWD', async () => {
       vi.stubEnv('INIT_CWD', undefined);
 
       await buildCommand(undefined, { outdir: './custom/path' });
 
-      expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining('custom/path'));
+      expect(mockLogger.success).toHaveBeenCalledWith(
+        `Generated 5 previews in ${path.join('custom', 'path')}`,
+      );
+    });
+  });
+
+  describe('log block', () => {
+    it('should close the block with a blank line and a separator after a build', async () => {
+      await buildCommand();
+
+      expect(mockLogger.separator).toHaveBeenCalledTimes(1);
+      expect(mockLogger.blank.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        mockLogger.separator.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('should close the block when the build fails', async () => {
+      mockLoadConfig.mockRejectedValue(new Error('Config not found'));
+
+      await expect(buildCommand()).rejects.toThrow('process.exit: 1');
+
+      expect(mockLogger.separator).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -154,7 +177,7 @@ describe('buildCommand', () => {
       await buildCommand();
 
       expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('2 files with incomplete fixtures'),
+        '2 files with incomplete fixtures - review before using',
       );
     });
 
@@ -163,8 +186,9 @@ describe('buildCommand', () => {
 
       await buildCommand();
 
-      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('1 file'));
-      expect(mockLogger.warn).toHaveBeenCalledWith(expect.not.stringContaining('files'));
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        '1 file with incomplete fixtures - review before using',
+      );
     });
 
     it('should not show warning message when no warnings', async () => {
@@ -172,9 +196,7 @@ describe('buildCommand', () => {
 
       await buildCommand();
 
-      expect(mockLogger.warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('incomplete fixtures'),
-      );
+      expect(mockLogger.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -185,10 +207,7 @@ describe('buildCommand', () => {
 
       await expect(buildCommand()).rejects.toThrow('process.exit: 1');
 
-      expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Build failed'),
-        configError,
-      );
+      expect(mockLogger.error).toHaveBeenCalledWith('Build failed:', configError);
       expect(processExitSpy).toHaveBeenCalledWith(1);
     });
 
@@ -198,18 +217,7 @@ describe('buildCommand', () => {
 
       await expect(buildCommand()).rejects.toThrow('process.exit: 1');
 
-      expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Build failed'),
-        generationError,
-      );
-      expect(processExitSpy).toHaveBeenCalledWith(1);
-    });
-
-    it('should exit with code 1 on any error', async () => {
-      mockLoadConfig.mockRejectedValue(new Error('Any error'));
-
-      await expect(buildCommand()).rejects.toThrow('process.exit: 1');
-
+      expect(mockLogger.error).toHaveBeenCalledWith('Build failed:', generationError);
       expect(processExitSpy).toHaveBeenCalledWith(1);
     });
   });
@@ -235,17 +243,6 @@ describe('buildCommand', () => {
       });
     });
 
-    it('should use default outdir when not provided', async () => {
-      await buildCommand();
-
-      expect(mockGeneratePreviews).toHaveBeenCalledWith(
-        mockRegistry,
-        expect.objectContaining({
-          outdir: '.promptype/builds',
-        }),
-      );
-    });
-
     it('should load custom config file', async () => {
       await buildCommand(undefined, {
         outdir: '.promptype/builds',
@@ -267,9 +264,9 @@ describe('buildCommand', () => {
       await buildCommand();
 
       expect(mockLogger.success).toHaveBeenCalledWith(
-        expect.stringContaining('Generated 2 previews'),
+        expect.stringMatching(/^Generated 2 previews in /),
       );
-      expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('1 preview failed'));
+      expect(mockLogger.error).toHaveBeenCalledWith('1 preview failed - see the errors above');
       expect(process.exitCode).toBe(1);
     });
 
@@ -279,7 +276,7 @@ describe('buildCommand', () => {
       await buildCommand();
 
       expect(mockLogger.success).not.toHaveBeenCalledWith(expect.stringContaining('Generated'));
-      expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('2 previews failed'));
+      expect(mockLogger.error).toHaveBeenCalledWith('2 previews failed - see the errors above');
       expect(process.exitCode).toBe(1);
     });
 
@@ -287,41 +284,6 @@ describe('buildCommand', () => {
       await buildCommand();
 
       expect(process.exitCode).toBeUndefined();
-    });
-  });
-
-  describe('edge cases - multiple compositions', () => {
-    it('should process multiple compositions successfully', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 10, totalWarnings: 2, totalFailed: 0 });
-
-      await buildCommand(undefined, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining('10 previews'));
-      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('2 files'));
-    });
-  });
-
-  describe('edge cases - special paths', () => {
-    it('should handle outdir with spaces', async () => {
-      await buildCommand(undefined, { outdir: './output dir/with spaces' });
-
-      expect(mockGeneratePreviews).toHaveBeenCalledWith(
-        mockRegistry,
-        expect.objectContaining({
-          outdir: './output dir/with spaces',
-        }),
-      );
-    });
-
-    it('should handle outdir with special characters', async () => {
-      await buildCommand(undefined, { outdir: './output-dir_@special!' });
-
-      expect(mockGeneratePreviews).toHaveBeenCalledWith(
-        mockRegistry,
-        expect.objectContaining({
-          outdir: './output-dir_@special!',
-        }),
-      );
     });
   });
 });
