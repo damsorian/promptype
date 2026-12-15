@@ -304,7 +304,7 @@ export async function generatePreviews(
       }
 
       buildTargets.push({
-        composition: composition as BuildTarget['composition'],
+        composition,
         name,
         data,
         cost: entry.cost,
@@ -343,11 +343,7 @@ export async function generatePreviews(
     const dataWithPlaceholders =
       analysis.status === 'complete'
         ? sourceData
-        : applyMissingPlaceholders(
-            composition.schema as unknown as ZodObjectLike,
-            sourceData,
-            analysis.missing,
-          );
+        : applyMissingPlaceholders(composition.schema, sourceData, analysis.missing);
 
     let rendered = '';
     let estimatedTokens: number | undefined;
@@ -363,10 +359,7 @@ export async function generatePreviews(
 
       if (analysis.status === 'complete' && estimatedTokens !== undefined) {
         try {
-          const staticData = buildStaticData(
-            composition.schema as unknown as ZodObjectLike,
-            sourceData,
-          );
+          const staticData = buildStaticData(composition.schema, sourceData);
           const staticPrompt = composition.build(staticData);
           staticEstimatedTokens = Math.min(staticPrompt.metadata.estimatedTokens, estimatedTokens);
           dynamicEstimatedTokens = estimatedTokens - staticEstimatedTokens;
