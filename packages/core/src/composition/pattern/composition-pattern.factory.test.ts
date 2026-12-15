@@ -156,4 +156,12 @@ describe('createCompositionPattern', () => {
       expect(pattern.id).toBe('valid-pattern_123');
     });
   });
+
+  it.each([undefined, null, 5])('should reject the component key %s', (key) => {
+    const components = [{ key: key as unknown as string }];
+
+    expect(() => createCompositionPattern({ id: 'support', components })).toThrow(
+      `Invalid component key "${String(key)}" in pattern "support"`,
+    );
+  });
 });

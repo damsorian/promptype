@@ -118,7 +118,7 @@ export function createCompositionPattern(config: CompositionPattern): Compositio
       `component "${component.key}" of pattern "${trimmedId}"`,
     );
 
-    if (!validIdPattern.test(component.key)) {
+    if (typeof component.key !== 'string' || !validIdPattern.test(component.key)) {
       throw new Error(
         `[Promptype] Invalid component key "${component.key}" in pattern "${trimmedId}".\n` +
           `> Keys must start with a letter and contain only letters, numbers, hyphens, or underscores.`,

@@ -165,7 +165,7 @@ function filterBuildTargets(
   if (compositionId !== undefined && compositionTargets.length === 0) {
     const ids = [...new Set(targets.map((target) => target.composition.id))];
     throw new UserError(
-      `Composition "${compositionId}" not found.\nAvailable compositions: ${ids.join(', ') || '(none)'}`,
+      `Composition "${compositionId}" not found.\nAvailable compositions: ${ids.join(', ')}`,
     );
   }
 
@@ -178,7 +178,7 @@ function filterBuildTargets(
     const names = [...new Set(compositionTargets.map((target) => target.name))];
     throw new UserError(
       `Fixture "${fixtureName}" not found${compositionId !== undefined ? ` in composition "${compositionId}"` : ''}.\n` +
-        `Available fixtures: ${names.join(', ') || '(none)'}`,
+        `Available fixtures: ${names.join(', ')}`,
     );
   }
 
@@ -195,11 +195,7 @@ async function cleanupStalePreviews(
   outPath: string,
   targetCompositionIds: Set<string>,
   expectedFilenames: Set<string>,
-): Promise<number> {
-  if (targetCompositionIds.size === 0) {
-    return 0;
-  }
-
+): Promise<void> {
   const files = await readdir(outPath, { withFileTypes: true });
   const staleFiles: string[] = [];
 
@@ -226,8 +222,6 @@ async function cleanupStalePreviews(
       `Removed ${staleFiles.length} stale preview${staleFiles.length === 1 ? '' : 's'} before build`,
     );
   }
-
-  return staleFiles.length;
 }
 
 /**
@@ -240,7 +234,8 @@ async function cleanupStalePreviews(
  * @param registry - Promptype registry instance
  * @param options - Generation options
  * @returns Build statistics with totals, warnings and failures
- * @throws {UserError} When a filter matches nothing, a fixture name is invalid or two previews share a file
+ * @throws {UserError} When a filter matches nothing, a fixture name is invalid, two previews share a file
+ *   or the output directory cannot be created
  *
  * @example
  * // Generate with metadata headers (default)
@@ -265,7 +260,15 @@ export async function generatePreviews(
 
   // Ensure output directory exists
   const outPath = resolve(process.cwd(), outdir);
-  await mkdir(outPath, { recursive: true });
+  try {
+    await mkdir(outPath, { recursive: true });
+  } catch (error) {
+    throw new UserError(
+      `Cannot create the output directory: ${outPath}\n` +
+        `Reason: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
 
   // Stale cleanup is only safe on full fixture builds.
   if (clean && fixtureName === undefined) {

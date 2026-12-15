@@ -219,6 +219,16 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('x\\u{a}[Promptype] fake\\u{1b}[31m\\u{9b}\\u{7f}\\u{202e}');
     });
 
+    it('should not split a character when it shortens a key, and show unpaired halves', () => {
+      const longKey = z.strictObject({}).safeParse({ ['k'.repeat(480) + '😀'.repeat(20)]: 1 });
+      const halfKey = z.strictObject({}).safeParse({ 'a\ud83d': 1 });
+
+      const shortText = formatValidationError(longKey.error as z.ZodError);
+      expect(shortText).toContain('…');
+      expect(shortText).not.toMatch(/\p{Cs}|\\u\{/u);
+      expect(formatValidationError(halfKey.error as z.ZodError)).toContain('a\\u{d83d}');
+    });
+
     it('should list the problems of each union option', () => {
       const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.number() })]);
       const result = schema.safeParse({ a: 1 });

@@ -14,13 +14,12 @@ export interface ZodFieldLike {
   element?: unknown;
   minLength?: number | null;
   maxLength?: number | null;
-  minValue?: number | bigint | null;
-  maxValue?: number | bigint | null;
   def?: {
     items?: readonly unknown[];
     getter?: () => unknown;
     in?: unknown;
     innerType?: unknown;
+    checks?: readonly { _zod?: { def?: { value?: unknown } } }[];
   };
 }
 
