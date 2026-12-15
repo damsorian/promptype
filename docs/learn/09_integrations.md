@@ -16,6 +16,33 @@ const response = await client.chat.completions.create({
 });
 ```
 
+## Mastra
+
+```typescript
+import { Agent } from '@mastra/core/agent';
+import { RequestContext } from '@mastra/core/request-context';
+
+const agent = new Agent({
+  id: 'assistant',
+  name: 'Assistant',
+  model: 'anthropic/claude-sonnet-5-5',
+  // Built on every request, with the values of that request
+  instructions: ({ requestContext }) => composition.build(requestContext.all).asString(),
+});
+
+const requestContext = new RequestContext();
+requestContext.set('role', 'data analyst');
+requestContext.set('task', 'Explain the dataset in the user message');
+
+await agent.generate('Here is my dataset: ...', { requestContext });
+```
+
+Pass a function to `instructions`. With `instructions: composition.build(data).asString()` the prompt is built once, when the agent is created, and every request gets the same values.
+
+`build()` validates the request context, so a missing or invalid value fails before the model is called.
+
+These values become part of the system instructions, and Promptype inserts them without escaping. Set them from trusted code, and keep user text in the messages.
+
 ## Generic SDK Pattern
 
 ```typescript

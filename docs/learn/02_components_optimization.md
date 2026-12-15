@@ -22,13 +22,15 @@ const usersComponent = createPromptComponent({
   optimizer: {
     toon: true,
   },
-  template: ({ optimized }) => `Users:\n${optimized.users}`,
+  template: 'Users:\n{{optimized.users}}',
 });
 ```
 
 ## Result
 
 TOON is more compact than JSON for arrays of objects, because it does not repeat the keys for every item.
+
+Values with nothing to optimize, such as an empty array, are not in `optimized`. `{{optimized.users}}` uses the input value in that case; in a function template, write `optimized.users ?? JSON.stringify(input.users)`.
 
 See which keys were optimized on:
 

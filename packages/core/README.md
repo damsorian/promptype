@@ -44,7 +44,7 @@ console.log(prompt.asString());
 - Prompt components
 - Prompt compositions
 - Composition patterns
-- Prompt strategies
+- Prompt chains and chain patterns
 - Registry (`Promptype`)
 - Metadata (composition ID, input data, per-component details)
 
