@@ -2,384 +2,107 @@ import { z } from 'zod';
 import { analyzeFixtureStatus } from './fixture-analyzer';
 
 describe('analyzeFixtureStatus', () => {
-  describe('status detection', () => {
-    it('should detect complete status when all required fields are provided', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-      });
+  describe('status', () => {
+    const schema = z.object({ role: z.string(), task: z.string(), context: z.string() });
 
-      const fixture = {
-        role: 'doctor',
-        task: 'diagnose symptoms',
-      };
+    it.each([
+      ['complete', { role: 'a', task: 'b', context: 'c' }, 'complete - 3/3', 'complete'],
+      ['partial', { role: 'a' }, 'partial - 1/3', 'partial'],
+      ['placeholder', {}, 'empty - 0/3', 'placeholder'],
+    ])(
+      'should be %s when the fixture gives the matching required fields',
+      (_name, fixture, label, status) => {
+        const result = analyzeFixtureStatus(schema, fixture);
 
-      const result = analyzeFixtureStatus(schema, fixture);
+        expect(result.status).toBe(status);
+        expect(result.statusLabel).toBe(label);
+      },
+    );
+
+    it('should list the provided and the missing required fields in schema order', () => {
+      const result = analyzeFixtureStatus(schema, { context: 'c', role: 'a' });
+
+      expect(result.provided).toEqual(['role', 'context']);
+      expect(result.missing).toEqual(['task']);
+      expect(result.requiredFields).toEqual(['role', 'task', 'context']);
+    });
+
+    it('should count a null as provided and an undefined as missing', () => {
+      const nullable = z.object({ a: z.string().nullable(), b: z.string() });
+
+      const result = analyzeFixtureStatus(nullable, { a: null, b: undefined });
+
+      expect(result.provided).toEqual(['a']);
+      expect(result.missing).toEqual(['b']);
+      expect(result.status).toBe('partial');
+    });
+
+    it.each([
+      ['an empty array', [], z.array(z.string())],
+      ['an empty string', '', z.string()],
+      ['zero', 0, z.number()],
+      ['false', false, z.boolean()],
+    ])('should count %s as provided', (_name, value, field) => {
+      const result = analyzeFixtureStatus(z.object({ value: field }), { value });
 
       expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['role', 'task']);
-      expect(result.missing).toEqual([]);
-    });
-
-    it('should detect partial status when some required fields are missing', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-        context: z.string(),
-      });
-
-      const fixture = {
-        role: 'doctor',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('partial');
-      expect(result.provided).toEqual(['role']);
-      expect(result.missing).toEqual(['task', 'context']);
-    });
-
-    it('should detect placeholder status when no required fields are provided', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-      });
-
-      const fixture = {};
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('placeholder');
-      expect(result.provided).toEqual([]);
-      expect(result.missing).toEqual(['role', 'task']);
+      expect(result.provided).toEqual(['value']);
     });
   });
 
-  describe('optional fields handling', () => {
-    it('should ignore optional fields in status determination', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-        examples: z.array(z.string()).optional(),
-      });
-
-      const fixture = {
-        role: 'doctor',
-        task: 'diagnose',
-        examples: ['example1'],
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['role', 'task']);
-      expect(result.missing).toEqual([]);
+  describe('optional fields', () => {
+    const schema = z.object({
+      role: z.string(),
+      examples: z.array(z.string()).optional(),
+      level: z.string().default('basic'),
     });
 
-    it('should still be placeholder if only optional fields provided', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-        examples: z.array(z.string()).optional(),
-      });
+    it('should not require optional fields, or fields with a default', () => {
+      const result = analyzeFixtureStatus(schema, { role: 'doctor' });
 
-      const fixture = {
-        examples: ['example1'],
-      };
+      expect(result.status).toBe('complete');
+      expect(result.requiredFields).toEqual(['role']);
+      expect(result.optionalFields).toEqual(['examples', 'level']);
+    });
 
-      const result = analyzeFixtureStatus(schema, fixture);
+    it('should not count a provided optional field as a provided required field', () => {
+      const result = analyzeFixtureStatus(schema, { examples: ['one'] });
 
       expect(result.status).toBe('placeholder');
       expect(result.provided).toEqual([]);
-      expect(result.missing).toEqual(['role', 'task']);
+      expect(result.statusLabel).toBe('empty - 0/1');
     });
 
-    it('should handle schema with only optional fields', () => {
-      const schema = z.object({
-        examples: z.array(z.string()).optional(),
-        notes: z.string().optional(),
-      });
-
-      const fixture = {
-        examples: ['example1'],
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
+    it('should be complete without required fields when the schema has only optional ones', () => {
+      const result = analyzeFixtureStatus(z.object({ a: z.string().optional() }), {});
 
       expect(result.status).toBe('complete');
       expect(result.statusLabel).toBe('complete - no required fields');
-      expect(result.provided).toEqual([]);
-      expect(result.missing).toEqual([]);
-      expect(result.requiredFields).toEqual([]);
-      expect(result.optionalFields).toEqual(['examples', 'notes']);
+    });
+
+    it('should treat nullable, z.any() and z.unknown() fields as required, like the schema', () => {
+      const result = analyzeFixtureStatus(
+        z.object({ a: z.string().nullable(), b: z.any(), c: z.unknown(), d: z.any().optional() }),
+        {},
+      );
+
+      expect(result.missing).toEqual(['a', 'b', 'c']);
+      expect(result.optionalFields).toEqual(['d']);
     });
   });
 
-  describe('nullable fields handling', () => {
-    it('should treat nullable() fields as required', () => {
-      const schema = z.object({
-        required: z.string(),
-        nullable: z.string().nullable(),
-      });
+  describe('invalid and unknown fields', () => {
+    it('should list the provided values the field schema rejects', () => {
+      const schema = z.object({ age: z.number(), note: z.string().optional(), task: z.string() });
 
-      const fixture = {
-        required: 'value',
-        nullable: null,
-      };
+      const result = analyzeFixtureStatus(schema, { age: 'ten', note: 1, tsk: 'x' });
 
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // nullable() does NOT make field optional - field must be present (can be null)
-      expect(result.status).toBe('complete');
-      expect(result.requiredFields).toEqual(['required', 'nullable']);
-      expect(result.optionalFields).toEqual([]);
+      expect(result.invalid).toEqual(['age', 'note']);
+      expect(result.missing).toEqual(['task']);
     });
 
-    it('should detect missing nullable field', () => {
-      const schema = z.object({
-        required: z.string(),
-        nullable: z.string().nullable(),
-      });
-
-      const fixture = {
-        required: 'value',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // nullable field not provided = partial status
-      expect(result.status).toBe('partial');
-      expect(result.provided).toEqual(['required']);
-      expect(result.missing).toEqual(['nullable']);
-    });
-  });
-
-  describe('default values handling', () => {
-    it('should treat fields with default() as optional', () => {
-      const schema = z.object({
-        required: z.string(),
-        withDefault: z.string().default('default value'),
-      });
-
-      const fixture = {
-        required: 'value',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // .default() makes field optional
-      expect(result.status).toBe('complete');
-      expect(result.requiredFields).toEqual(['required']);
-      expect(result.optionalFields).toEqual(['withDefault']);
-    });
-
-    it('should handle provided field with default value', () => {
-      const schema = z.object({
-        required: z.string(),
-        withDefault: z.string().default('default value'),
-      });
-
-      const fixture = {
-        required: 'value',
-        withDefault: 'custom value',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['required']);
-      expect(result.missing).toEqual([]);
-    });
-  });
-
-  describe('null vs undefined values', () => {
-    it('should treat null as provided value', () => {
-      const schema = z.object({
-        field1: z.string(),
-        field2: z.string().nullable(),
-      });
-
-      const fixture = {
-        field1: 'value',
-        field2: null,
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // null is a provided value
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['field1', 'field2']);
-      expect(result.missing).toEqual([]);
-    });
-
-    it('should treat undefined as not provided', () => {
-      const schema = z.object({
-        field1: z.string(),
-        field2: z.string(),
-      });
-
-      const fixture = {
-        field1: 'value',
-        field2: undefined,
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('partial');
-      expect(result.provided).toEqual(['field1']);
-      expect(result.missing).toEqual(['field2']);
-    });
-  });
-
-  describe('nested schemas', () => {
-    it('should handle nested object schemas at top level', () => {
-      const schema = z.object({
-        simple: z.string(),
-        nested: z.object({
-          inner1: z.string(),
-          inner2: z.number(),
-        }),
-      });
-
-      const fixture = {
-        simple: 'value',
-        nested: {
-          inner1: 'text',
-          inner2: 42,
-        },
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // Analyzer only checks top-level fields (nested is one field)
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['simple', 'nested']);
-      expect(result.requiredFields).toEqual(['simple', 'nested']);
-    });
-
-    it('should detect missing nested object', () => {
-      const schema = z.object({
-        simple: z.string(),
-        nested: z.object({
-          inner: z.string(),
-        }),
-      });
-
-      const fixture = {
-        simple: 'value',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('partial');
-      expect(result.provided).toEqual(['simple']);
-      expect(result.missing).toEqual(['nested']);
-    });
-  });
-
-  describe('array fields', () => {
-    it('should handle array fields as single required field', () => {
-      const schema = z.object({
-        name: z.string(),
-        tags: z.array(z.string()),
-      });
-
-      const fixture = {
-        name: 'test',
-        tags: ['tag1', 'tag2', 'tag3'],
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // Array is treated as one field
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['name', 'tags']);
-      expect(result.requiredFields).toEqual(['name', 'tags']);
-    });
-
-    it('should detect missing array field', () => {
-      const schema = z.object({
-        name: z.string(),
-        tags: z.array(z.string()),
-      });
-
-      const fixture = {
-        name: 'test',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('partial');
-      expect(result.missing).toEqual(['tags']);
-    });
-
-    it('should handle empty array as provided', () => {
-      const schema = z.object({
-        name: z.string(),
-        tags: z.array(z.string()),
-      });
-
-      const fixture = {
-        name: 'test',
-        tags: [],
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      // Empty array is still a provided value
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['name', 'tags']);
-    });
-  });
-
-  describe('provided and missing fields', () => {
-    it('should correctly identify provided and missing fields', () => {
-      const schema = z.object({
-        field1: z.string(),
-        field2: z.string(),
-        field3: z.string(),
-        field4: z.string(),
-      });
-
-      const fixture = {
-        field1: 'value1',
-        field3: 'value3',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.provided).toEqual(['field1', 'field3']);
-      expect(result.missing).toEqual(['field2', 'field4']);
-    });
-
-    it('should handle fixture with extra fields not in schema', () => {
-      const schema = z.object({
-        role: z.string(),
-        task: z.string(),
-      });
-
-      const fixture = {
-        role: 'doctor',
-        task: 'diagnose',
-        extraField: 'should be ignored',
-      };
-
-      const result = analyzeFixtureStatus(schema, fixture);
-
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['role', 'task']);
-      expect(result.missing).toEqual([]);
-    });
-  });
-
-  describe('field checks', () => {
-    it('should treat z.any() and z.unknown() as required, like the schema', () => {
-      const schema = z.object({ a: z.any(), b: z.unknown(), c: z.any().optional() });
-
-      const result = analyzeFixtureStatus(schema, {});
-
-      expect(result.missing).toEqual(['a', 'b']);
-      expect(result.optionalFields).toEqual(['c']);
+    it('should not list a missing field as invalid', () => {
+      expect(analyzeFixtureStatus(z.object({ age: z.number() }), {}).invalid).toEqual([]);
     });
 
     it('should treat a value that makes the schema throw as invalid', () => {
@@ -388,14 +111,36 @@ describe('analyzeFixtureStatus', () => {
       expect(analyzeFixtureStatus(schema, { url: 'not a url' }).invalid).toEqual(['url']);
     });
 
-    it('should list invalid values and fields that are not in the schema', () => {
-      const schema = z.object({ age: z.number(), note: z.string().optional(), task: z.string() });
+    it('should list the fixture fields that are not in the schema, including inherited names', () => {
+      const schema = z.object({ role: z.string() });
 
-      const result = analyzeFixtureStatus(schema, { age: 'ten', note: 1, tsk: 'x' });
+      const result = analyzeFixtureStatus(schema, {
+        role: 'doctor',
+        extra: 1,
+        toString: 2,
+        constructor: 3,
+      });
 
-      expect(result.invalid).toEqual(['age', 'note']);
-      expect(result.unknown).toEqual(['tsk']);
-      expect(result.missing).toEqual(['task']);
+      expect(result.unknown).toEqual(['extra', 'toString', 'constructor']);
+      expect(result.status).toBe('complete');
     });
+
+    it('should not list a field set to undefined as unknown', () => {
+      const result = analyzeFixtureStatus(z.object({ a: z.string() }), {
+        a: 'x',
+        extra: undefined,
+      });
+
+      expect(result.unknown).toEqual([]);
+    });
+  });
+
+  it('should only look at the top-level fields', () => {
+    const schema = z.object({ nested: z.object({ inner: z.string() }) });
+
+    const result = analyzeFixtureStatus(schema, { nested: {} });
+
+    expect(result.status).toBe('complete');
+    expect(result.invalid).toEqual(['nested']);
   });
 });

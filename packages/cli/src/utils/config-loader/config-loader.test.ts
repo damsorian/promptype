@@ -2,113 +2,111 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from './config-loader';
+import { UserError } from '../user-error/index.js';
 
-async function createTempConfig(contents: string): Promise<{ dir: string; file: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'promptype-cli-config-'));
-  const file = join(dir, 'promptype.config.mjs');
-  await writeFile(file, contents, 'utf-8');
-  return { dir, file };
-}
+const EMPTY_REGISTRY = 'export default { getCompositions() { return []; } };';
 
 describe('loadConfig', () => {
-  it('should throw error when config file does not exist', async () => {
-    const missingPath = join(tmpdir(), `promptype-missing-${Date.now()}.mjs`);
+  let dir: string;
 
-    await expect(loadConfig(missingPath)).rejects.toThrow('Config file not found');
-    await expect(loadConfig(missingPath)).rejects.toThrow('Create a promptype.config.ts');
+  const createConfig = async (contents: string, name = 'promptype.config.mjs') => {
+    const file = join(dir, name);
+    await writeFile(file, contents, 'utf-8');
+    return file;
+  };
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'promptype-cli-config-'));
   });
 
-  it('should load config when module exports default with getCompositions', async () => {
-    const { dir, file } = await createTempConfig(
-      'export default { getCompositions() { return []; } };',
-    );
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('should load the default export when it has getCompositions', async () => {
+    const file = await createConfig('export default { getCompositions() { return ["found"]; } };');
+
+    const config = await loadConfig(file);
+
+    expect(config.getCompositions()).toEqual(['found']);
+  });
+
+  it('should resolve a relative path against the working directory', async () => {
+    await createConfig(EMPTY_REGISTRY, 'custom.config.mjs');
+    const cwd = process.cwd();
+    process.chdir(dir);
 
     try {
-      const config = await loadConfig(file);
-      expect(typeof config.getCompositions).toBe('function');
-      expect(config.getCompositions()).toEqual([]);
+      await expect(loadConfig('custom.config.mjs')).resolves.toBeDefined();
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      process.chdir(cwd);
     }
   });
 
-  it('should load default promptype.config.ts path when configPath is omitted', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'promptype-cli-default-config-'));
-    const file = join(dir, 'promptype.config.ts');
-    const originalCwd = process.cwd();
-
-    await writeFile(file, 'export default { getCompositions() { return []; } };', 'utf-8');
+  it('should load promptype.config.ts in the working directory by default', async () => {
+    await createConfig(EMPTY_REGISTRY, 'promptype.config.ts');
+    const cwd = process.cwd();
+    process.chdir(dir);
 
     try {
-      process.chdir(dir);
-      const config = await loadConfig();
-      expect(typeof config.getCompositions).toBe('function');
+      await expect(loadConfig()).resolves.toBeDefined();
     } finally {
-      process.chdir(originalCwd);
-      await rm(dir, { recursive: true, force: true });
+      process.chdir(cwd);
     }
   });
 
-  it('should wrap error when default export is missing', async () => {
-    const { dir, file } = await createTempConfig('export const value = 1;');
+  describe('files that cannot be used', () => {
+    it.each([
+      ['does not exist', 'missing.mjs'],
+      ['is a directory', '.'],
+    ])('should explain that the config %s', async (_name, relative) => {
+      const error = await loadConfig(join(dir, relative)).catch((reason: unknown) => reason);
 
-    try {
-      await expect(loadConfig(file)).rejects.toThrow('Failed to load config file');
-      await expect(loadConfig(file)).rejects.toThrow('Default export must have a value');
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+      expect(error).toBeInstanceOf(UserError);
+      expect((error as Error).message).toBe(
+        `Config file not found: ${join(dir, relative)}\n` +
+          'Create a promptype.config.ts file or specify a custom path with --config.',
+      );
+    });
+
+    it.each([
+      ['has no default export', 'export const value = 1;', 'Default export must have a value.'],
+      [
+        'does not export a Promptype instance',
+        'export default { value: 1 };',
+        'Default export must be a Promptype instance.',
+      ],
+    ])('should explain that the config %s', async (_name, contents, reason) => {
+      const file = await createConfig(contents);
+
+      const error = await loadConfig(file).catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(UserError);
+      expect((error as Error).message).toBe(
+        `Failed to load config file: ${file}\nError: ${reason}\nExample: export default new Promptype({ ... })`,
+      );
+      expect((error as Error).cause).toBeInstanceOf(UserError);
+    });
   });
 
-  it('should wrap error when default export is not a Promptype instance', async () => {
-    const { dir, file } = await createTempConfig('export default { value: 1 };');
+  describe('errors thrown by the config', () => {
+    it('should keep the original error as the cause, and its stack', async () => {
+      const file = await createConfig('throw new Error("runtime exploded");');
 
-    try {
-      await expect(loadConfig(file)).rejects.toThrow('Failed to load config file');
-      await expect(loadConfig(file)).rejects.toThrow('Default export must be a Promptype instance');
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
+      const error = (await loadConfig(file).catch((reason: unknown) => reason)) as Error;
 
-  it('should reject a directory', async () => {
-    await expect(loadConfig(tmpdir())).rejects.toThrow('Config file not found');
-  });
+      expect(error).not.toBeInstanceOf(UserError);
+      expect(error.message).toBe(`Failed to load config file: ${file}\nError: runtime exploded`);
+      expect((error.cause as Error).message).toBe('runtime exploded');
+      expect(error.stack).toBe((error.cause as Error).stack);
+    });
 
-  it('should keep the original error and its stack', async () => {
-    const { dir, file } = await createTempConfig('throw new Error("runtime exploded");');
+    it('should wrap a value that is not an Error', async () => {
+      const file = await createConfig("throw 'runtime-string-error';");
 
-    try {
-      const error = await loadConfig(file).catch((reason: unknown) => reason as Error);
-
-      expect(error).toBeInstanceOf(Error);
-      const { cause, stack } = error as Error;
-      expect((cause as Error).message).toBe('runtime exploded');
-      expect(stack).toBe((cause as Error).stack);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('should wrap runtime module errors that are Error instances', async () => {
-    const { dir, file } = await createTempConfig('throw new Error("runtime exploded");');
-
-    try {
-      await expect(loadConfig(file)).rejects.toThrow('Failed to load config file');
-      await expect(loadConfig(file)).rejects.toThrow('Error: runtime exploded');
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('should wrap runtime module errors that are not Error instances', async () => {
-    const { dir, file } = await createTempConfig("throw 'runtime-string-error';");
-
-    try {
-      await expect(loadConfig(file)).rejects.toThrow('Failed to load config file');
-      await expect(loadConfig(file)).rejects.toThrow('Error: runtime-string-error');
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+      await expect(loadConfig(file)).rejects.toThrow(
+        `Failed to load config file: ${file}\nError: runtime-string-error`,
+      );
+    });
   });
 });

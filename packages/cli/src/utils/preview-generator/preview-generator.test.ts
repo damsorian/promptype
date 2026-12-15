@@ -1,1038 +1,697 @@
-import { mkdir, readdir, rm, unlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile, lstat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createPromptComponent,
+  createPromptComposition,
+  Promptype,
+  type CompositionInput,
+} from 'promptype';
+import { z } from 'zod';
 import { generatePreviews } from './preview-generator';
 import { logger } from '../logger/index.js';
-import { z } from 'zod';
-import type { Mocked, MockedFunction } from 'vitest';
+import { UserError } from '../user-error/index.js';
 
-vi.mock('node:fs/promises');
 vi.mock('../logger/index.js');
 
-const mockMkdir = mkdir as MockedFunction<typeof mkdir>;
-const mockReaddir = readdir as MockedFunction<typeof readdir>;
-const mockRm = rm as MockedFunction<typeof rm>;
-const mockUnlink = unlink as MockedFunction<typeof unlink>;
-const mockWriteFile = writeFile as MockedFunction<typeof writeFile>;
-const mockLogger = logger as Mocked<typeof logger>;
+const mockLogger = vi.mocked(logger);
 
-function createFileDirent(name: string): { name: string; isFile: () => boolean } {
-  return {
-    name,
-    isFile: () => true,
-  };
+type Fixtures = Record<string, Record<string, unknown>>;
+
+const questionSchema = z.object({ q: z.string(), n: z.number().optional() });
+
+function createComposition(id: string, schema: z.ZodObject = questionSchema) {
+  return createPromptComposition({
+    id,
+    components: [createPromptComponent({ key: 'k', schema, template: 'Q={{q}}' })],
+  });
 }
 
-function createEntry(id: string, fixtures: Record<string, Record<string, unknown>>) {
-  return {
-    composition: {
-      id,
-      schema: z.object({ field: z.string() }),
-      build: vi.fn(() => ({ asString: (): string => 'content' })),
-    },
-    fixtures,
-  };
+/** `JSON.stringify` that also accepts a `bigint`. */
+function toJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === 'bigint' ? String(item) : item,
+  );
 }
 
-function createNonFileDirent(name: string): { name: string; isFile: () => boolean } {
-  return {
-    name,
-    isFile: () => false,
-  };
+/** A composition whose template fails when any input still holds a `{{placeholder}}`. */
+function createStrictComposition(id: string, schema: z.ZodObject) {
+  return createPromptComposition({
+    id,
+    components: [
+      createPromptComponent({
+        key: 'strict',
+        schema,
+        template: ({ input }) => {
+          if (toJson(input).includes('{{')) {
+            throw new Error('unfilled placeholder');
+          }
+          return 'built';
+        },
+      }),
+    ],
+  });
+}
+
+function entry(composition: ReturnType<typeof createComposition>, fixtures?: Fixtures) {
+  return (fixtures ? { composition, fixtures } : composition) as CompositionInput;
+}
+
+function registryOf(...entries: CompositionInput[]): Promptype {
+  return new Promptype({ compositions: entries });
 }
 
 describe('generatePreviews', () => {
-  let mockRegistry: any;
+  let root: string;
+  let outdir: string;
 
-  beforeEach(() => {
+  const read = (name: string) => readFile(join(outdir, name), 'utf-8');
+  const listing = async () => (await readdir(outdir)).sort();
+
+  beforeEach(async () => {
     vi.clearAllMocks();
-    mockReaddir.mockResolvedValue([]);
-    mockUnlink.mockResolvedValue(undefined);
-
-    // Create mock registry with basic structure
-    mockRegistry = {
-      getCompositions: vi.fn(() => [
-        {
-          composition: {
-            id: 'test-comp',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-            })),
-          },
-          fixtures: {
-            complete: { field1: 'value1', field2: 'value2' },
-            partial: { field1: 'value1' },
-          },
-        },
-      ]),
-    };
+    root = await mkdtemp(join(tmpdir(), 'promptype-preview-'));
+    outdir = join(root, 'out');
   });
 
-  describe('basic functionality', () => {
-    it('should create output directory', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
 
-      expect(mockMkdir).toHaveBeenCalledWith(expect.stringContaining('.promptype/builds'), {
-        recursive: true,
-      });
-    });
-
-    it('should write preview files for each fixture', async () => {
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockWriteFile).toHaveBeenCalledTimes(2);
-      expect(stats.totalBuilds).toBe(2);
-    });
-
-    it('should write files with correct naming pattern', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('test-comp_complete.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
+  describe('files', () => {
+    it('should write one file per fixture, named after the composition and the fixture', async () => {
+      const registry = registryOf(
+        entry(createComposition('a'), { ok: { q: 'x' }, other: { q: 'y' } }),
+        entry(createComposition('b'), { ok: { q: 'z' } }),
       );
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('test-comp_partial.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
-      );
-    });
-  });
 
-  describe('stale file cleanup', () => {
-    it('should remove stale preview files by default', async () => {
-      mockReaddir.mockResolvedValue([
-        createFileDirent('test-comp_old-fixture.txt'),
-        createFileDirent('unrelated-file.txt'),
-      ] as any);
+      const stats = await generatePreviews(registry, { outdir, metadata: false });
 
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockUnlink).toHaveBeenCalledTimes(1);
-      expect(mockUnlink).toHaveBeenCalledWith(expect.stringContaining('test-comp_old-fixture.txt'));
+      expect(stats).toEqual({ totalBuilds: 3, totalWarnings: 0, totalFailed: 0 });
+      expect(await listing()).toEqual(['a_ok.txt', 'a_other.txt', 'b_ok.txt']);
+      expect(await read('a_other.txt')).toBe('Q=y\n');
+      expect(mockLogger.success).toHaveBeenCalledWith('Generated: a_ok.txt');
     });
 
-    it('should not remove files when clean=false', async () => {
-      mockReaddir.mockResolvedValue([createFileDirent('test-comp_old-fixture.txt')] as any);
+    it('should create the output directory and its parents, relative to the working directory', async () => {
+      const registry = registryOf(entry(createComposition('a'), { ok: { q: 'x' } }));
+      const cwd = process.cwd();
+      process.chdir(root);
 
-      await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        clean: false,
-      });
+      try {
+        await generatePreviews(registry, { outdir: 'rel/deep' });
+      } finally {
+        process.chdir(cwd);
+      }
 
-      expect(mockUnlink).not.toHaveBeenCalled();
+      expect(await readdir(join(root, 'rel/deep'))).toEqual(['a_ok.txt']);
     });
 
-    it('should keep previews of other compositions that share the id prefix', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        createEntry('a', { main: { field: 'x' } }),
-        createEntry('a_b', { main: { field: 'x' } }),
-      ]);
-      mockReaddir.mockResolvedValue([
-        createFileDirent('a_old.txt'),
-        createFileDirent('a_b_main.txt'),
-      ] as any);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', compositionId: 'a' });
-
-      expect(mockUnlink).toHaveBeenCalledTimes(1);
-      expect(mockUnlink).toHaveBeenCalledWith(expect.stringContaining('a_old.txt'));
-    });
-
-    it('should skip stale cleanup on fixture-filtered builds', async () => {
-      mockReaddir.mockResolvedValue([createFileDirent('test-comp_partial.txt')] as any);
-
-      await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        fixtureName: 'complete',
-      });
-
-      expect(mockUnlink).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('metadata generation', () => {
-    it('should include metadata by default', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-
-      expect(content).toContain('---');
-      expect(content).toContain('Composition ID: test-comp');
-      expect(content).toContain('Fixture:');
-    });
-
-    it('should skip metadata when metadata=false', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-
-      expect(content).not.toContain('---');
-      expect(content).not.toContain('Composition ID');
-    });
-
-    it('should include optional fields in metadata', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'with-optional',
-            schema: z.object({
-              required: z.string(),
-              optional: z.string().optional(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Required: ${data.required}`,
-            })),
-          },
-          fixtures: {
-            partial: { required: 'value' }, // optional field not provided
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-
-      expect(content).toContain('✓ required (required)');
-      expect(content).toContain('○ optional (optional)');
-      expect(content).toContain('→ not provided');
-    });
-
-    it('should inject placeholders for missing required fields', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const partialContent = mockWriteFile.mock.calls[1]?.[1] as string;
-      expect(partialContent).toContain('Field2: {{field2}}');
-    });
-
-    it('should show provided optional fields', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'with-provided-optional',
-            schema: z.object({
-              name: z.string(),
-              description: z.string().optional(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Name: ${data.name}, Desc: ${data.description}`,
-            })),
-          },
-          fixtures: {
-            complete: { name: 'John', description: 'A developer' }, // optional field IS provided
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-
-      expect(content).toContain('✓ name (required)');
-      expect(content).toContain('✓ description (optional)');
-      expect(content).not.toContain('→ not provided');
-    });
-
-    it('should handle composition with empty schema', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'no-schema',
-            schema: z.object({}), // Empty schema - no fields
-            build: vi.fn(() => ({
-              asString: () => 'Static content',
-            })),
-          },
-          fixtures: {
-            empty: {},
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-
-      expect(content).toContain('Composition ID: no-schema');
-      expect(content).toContain('Fixture: empty');
-      expect(content).not.toContain('Schema Fields:'); // No fields section
-    });
-  });
-
-  describe('filtering', () => {
-    it('should filter by composition ID', async () => {
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        compositionId: 'test-comp',
-      });
-
-      expect(stats.totalBuilds).toBe(2);
-    });
-
-    it('should reject an unknown composition ID without touching the output directory', async () => {
-      await expect(
-        generatePreviews(mockRegistry, {
-          outdir: '.promptype/builds',
-          compositionId: 'non-existent',
-        }),
-      ).rejects.toThrow('Composition "non-existent" not found.\nAvailable compositions: test-comp');
-      expect(mockMkdir).not.toHaveBeenCalled();
-    });
-
-    it('should combine the composition and fixture filters', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        createEntry('a', { main: { field: 'x' } }),
-        createEntry('b', { main: { field: 'x' }, other: { field: 'x' } }),
-      ]);
-      const options = { outdir: '.promptype/builds', fixtureName: 'other' };
-
-      const stats = await generatePreviews(mockRegistry, { ...options, compositionId: 'b' });
-
-      expect(stats.totalBuilds).toBe(1);
-      await expect(
-        generatePreviews(mockRegistry, { ...options, compositionId: 'a' }),
-      ).rejects.toThrow('Fixture "other" not found in composition "a".');
-    });
-
-    it('should reject an unknown fixture name', async () => {
-      await expect(
-        generatePreviews(mockRegistry, { outdir: '.promptype/builds', fixtureName: 'missing' }),
-      ).rejects.toThrow('Fixture "missing" not found.\nAvailable fixtures: complete, partial');
-    });
-
-    it('should filter by fixture name', async () => {
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        fixtureName: 'complete',
-      });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('warnings', () => {
-    it('should warn for partial fixtures', async () => {
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.warnDetail).toHaveBeenCalledWith(
-        expect.stringContaining('partial fixture'),
-      );
-      expect(stats.totalWarnings).toBeGreaterThan(0);
-    });
-
-    it('should generate placeholder preview when no fixtures exist', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'empty-comp',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string(),
-            }),
-            build: vi.fn(() => ({
-              asString: () => `Field1: {{field1}}, Field2: {{field2}}`,
-            })),
-          },
-          fixtures: {},
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-      });
-
-      // Should generate one preview with "placeholder" fixture name
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('empty-comp_placeholder.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
-      );
-    });
-
-    it('should generate placeholder preview when fixtures is undefined', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'no-fixtures',
-            schema: z.object({
-              name: z.string(),
-            }),
-            build: vi.fn(() => ({
-              asString: () => `Name: {{name}}`,
-            })),
-          },
-          fixtures: undefined,
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-      });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('no-fixtures_placeholder.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
-      );
-    });
-  });
-
-  describe('preview file names', () => {
-    it.each(['../x', 'a/b', 'a\\b', 'a:b', 'a\nb', 'a\u202eb', 'a\u2028b', 'a\ud800', ' ', ''])(
-      'should reject the fixture name %j',
+    it.each(['fixture-with-special!@#', 'sp ace', 'ünï cödé', 'a.b', "it's"])(
+      'should accept the fixture name %j',
       async (name) => {
-        mockRegistry.getCompositions.mockReturnValue([
-          createEntry('a', { [name]: { field: 'x' } }),
-        ]);
+        const registry = registryOf(entry(createComposition('a'), { [name]: { q: 'x' } }));
 
-        await expect(
-          generatePreviews(mockRegistry, { outdir: '.promptype/builds' }),
-        ).rejects.toThrow(/Invalid fixture name/);
-        expect(mockMkdir).not.toHaveBeenCalled();
-        expect(mockUnlink).not.toHaveBeenCalled();
-        expect(mockWriteFile).not.toHaveBeenCalled();
+        const stats = await generatePreviews(registry, { outdir, metadata: false });
+
+        expect(stats.totalBuilds).toBe(1);
+        expect(await listing()).toEqual([`a_${name}.txt`]);
+      },
+    );
+
+    it('should replace the previous content of a preview', async () => {
+      await mkdir(outdir);
+      await writeFile(join(outdir, 'a_ok.txt'), 'old content that is much longer than the new one');
+      const registry = registryOf(entry(createComposition('a'), { ok: { q: 'x' } }));
+
+      await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(await read('a_ok.txt')).toBe('Q=x\n');
+    });
+
+    it('should not write through a symbolic link with the name of a preview', async () => {
+      await mkdir(outdir);
+      const target = join(root, 'secret.txt');
+      await writeFile(target, 'SECRET');
+      await symlink(target, join(outdir, 'a_ok.txt'));
+      const registry = registryOf(entry(createComposition('a'), { ok: { q: 'x' } }));
+
+      await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(await readFile(target, 'utf-8')).toBe('SECRET');
+      expect((await lstat(join(outdir, 'a_ok.txt'))).isSymbolicLink()).toBe(false);
+      expect(await read('a_ok.txt')).toBe('Q=x\n');
+    });
+
+    it.each([
+      ['no trailing newline', 'content', 'content\n'],
+      ['one trailing newline', 'content\n', 'content\n'],
+      ['two trailing newlines', 'content\n\n', 'content\n\n'],
+      ['empty content', '', '\n'],
+    ])('should end previews with %s as expected', async (_name, rendered, expected) => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [createPromptComponent({ key: 'k', template: () => rendered })],
+      });
+
+      await generatePreviews(registryOf(entry(composition, { ok: {} })), {
+        outdir,
+        metadata: false,
+      });
+
+      expect(await read('a_ok.txt')).toBe(expected);
+    });
+
+    it('should generate a "placeholder" preview for a composition without fixtures', async () => {
+      const registry = registryOf(entry(createComposition('a'), {}), createComposition('b'));
+
+      const stats = await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(stats).toEqual({ totalBuilds: 2, totalWarnings: 2, totalFailed: 0 });
+      expect(await listing()).toEqual(['a_placeholder.txt', 'b_placeholder.txt']);
+      expect(await read('b_placeholder.txt')).toBe('Q={{q}}\n');
+      expect(mockLogger.warnDetail).not.toHaveBeenCalledWith(
+        expect.stringContaining('not in the schema'),
+      );
+    });
+  });
+
+  describe('metadata header', () => {
+    it('should describe the fixture and every schema field', async () => {
+      const registry = registryOf(
+        entry(createComposition('a'), {
+          complete: { q: 'x', n: 1 },
+          nothing: {},
+          onlyOptional: { n: 1 },
+        }),
+      );
+
+      await generatePreviews(registry, { outdir });
+
+      expect(await read('a_complete.txt')).toBe(
+        '---\nComposition ID: a\nFixture: complete (complete - 1/1)\nSchema Fields:\n  ✓ q (required)\n  ✓ n (optional)\n---\nQ=x\n',
+      );
+      expect(await read('a_nothing.txt')).toBe(
+        '---\nComposition ID: a\nFixture: nothing (empty - 0/1)\nSchema Fields:\n  ✗ q (required) → placeholder\n  ○ n (optional) → not provided\n---\nQ={{q}}\n',
+      );
+      expect(await read('a_onlyOptional.txt')).toContain('Fixture: onlyOptional (empty - 0/1)');
+    });
+
+    it('should count only the required fields in the partial status', async () => {
+      const schema = z.object({ q: z.string(), r: z.string(), n: z.number().optional() });
+      const registry = registryOf(entry(createComposition('a', schema), { half: { q: 'x' } }));
+
+      await generatePreviews(registry, { outdir });
+
+      expect(await read('a_half.txt')).toBe(
+        '---\nComposition ID: a\nFixture: half (partial - 1/2)\nSchema Fields:\n  ✓ q (required)\n  ✗ r (required) → placeholder\n  ○ n (optional) → not provided\n---\nQ=x\n',
+      );
+    });
+
+    it('should leave out the field list for a composition without fields', async () => {
+      const composition = createPromptComposition({
+        id: 'static',
+        components: [createPromptComponent({ key: 'k', template: 'Static' })],
+      });
+
+      await generatePreviews(registryOf(entry(composition, { main: {} })), { outdir });
+
+      expect(await read('static_main.txt')).toBe(
+        '---\nComposition ID: static\nFixture: main (complete - no required fields)\n---\nStatic\n',
+      );
+    });
+
+    it('should treat a field set to undefined as not provided', async () => {
+      const registry = registryOf(entry(createComposition('a'), { x: { q: 'x', n: undefined } }));
+
+      await generatePreviews(registry, { outdir });
+
+      expect(await read('a_x.txt')).toContain('  ○ n (optional) → not provided');
+    });
+
+    it('should be left out with metadata: false', async () => {
+      const registry = registryOf(entry(createComposition('a'), { ok: { q: 'x' } }));
+
+      await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(await read('a_ok.txt')).toBe('Q=x\n');
+    });
+  });
+
+  describe('incomplete fixtures', () => {
+    it('should fill the missing fields with placeholders, warn and count the warning', async () => {
+      const registry = registryOf(
+        entry(createComposition('a', z.object({ q: z.string(), r: z.string() })), {
+          complete: { q: 'x', r: 'y' },
+          partial: { q: 'x' },
+          empty: {},
+        }),
+      );
+
+      const stats = await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(stats).toEqual({ totalBuilds: 3, totalWarnings: 2, totalFailed: 0 });
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith('partial fixture (missing: r)');
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith(
+        'placeholder fixture (no required inputs provided)',
+      );
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('should use values of the right type for fields that are not text', async () => {
+      const composition = createPromptComposition({
+        id: 'typed',
+        components: [
+          createPromptComponent({
+            key: 'k',
+            schema: z.object({
+              email: z.email(),
+              tags: z.array(z.string()).min(2),
+              age: z.number(),
+              mode: z.enum(['safe', 'fast']),
+            }),
+            template: ({ input }) => JSON.stringify(input),
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf(entry(composition, { empty: {} })), {
+        outdir,
+        metadata: false,
+      });
+
+      expect(await read('typed_empty.txt')).toBe(
+        '{"email":"user@example.com","tags":["{{tags}}","{{tags}}"],"age":0,"mode":"safe"}\n',
+      );
+    });
+
+    it('should not change the fixtures of the registry', async () => {
+      const fixture = { n: 1 };
+      const registry = registryOf(entry(createComposition('a'), { half: fixture }));
+
+      await generatePreviews(registry, { outdir });
+
+      expect(fixture).toEqual({ n: 1 });
+    });
+
+    it('should warn about fixture fields that are not in the schema', async () => {
+      const registry = registryOf(entry(createComposition('a'), { typo: { q: 'x', nmae: 'x' } }));
+
+      const stats = await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(stats.totalBuilds).toBe(1);
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith('fields not in the schema: nmae');
+    });
+  });
+
+  describe('previews that cannot be built', () => {
+    it('should fail a complete fixture that does not build, and write the reason', async () => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'k',
+            schema: z.object({ q: z.string() }),
+            template: () => {
+              throw new Error('template failed');
+            },
+          }),
+        ],
+      });
+
+      const stats = await generatePreviews(registryOf(entry(composition, { main: { q: 'x' } })), {
+        outdir,
+        metadata: false,
+      });
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+      expect(await read('a_main.txt')).toBe(
+        '[Promptype] Preview failed: the prompt could not be built.\nReason: template failed\n',
+      );
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to generate preview for a/main',
+        expect.any(Error),
+      );
+      expect(mockLogger.success).not.toHaveBeenCalled();
+    });
+
+    it('should fail an incomplete fixture whose provided value is not valid', async () => {
+      const schema = z.object({ q: z.string(), age: z.number() });
+
+      const stats = await generatePreviews(
+        registryOf(entry(createComposition('a', schema), { partial: { age: 'ten' } })),
+        { outdir, metadata: false },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+      expect(await read('a_partial.txt')).toContain('Path: age');
+    });
+
+    it('should fall back to the placeholders when only a placeholder keeps the prompt from building', async () => {
+      const composition = createStrictComposition(
+        'strict',
+        z.object({
+          trigger: z.string(),
+          tags: z.array(z.string()),
+          profile: z.object({ name: z.string(), nickname: z.string().optional() }),
+          count: z.number(),
+          big: z.object({ n: z.bigint() }),
+        }),
+      );
+
+      const stats = await generatePreviews(
+        registryOf(entry(composition, { partial: { trigger: 'ok' } })),
+        { outdir, metadata: false },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 1, totalFailed: 0 });
+      expect(await read('strict_partial.txt')).toBe(
+        '[Promptype] Preview generated with placeholder fallback.\n' +
+          'Reason: unfilled placeholder\n' +
+          'Placeholders:\n' +
+          '- tags: ["{{tags}}"]\n' +
+          '- profile: {"name":"{{profile.name}}"}\n',
+      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        'strict/partial: using fallback preview, the prompt does not build with placeholders',
+      );
+    });
+
+    it('should name the fields that need a value in the fixture', async () => {
+      const composition = createStrictComposition(
+        'sku',
+        z.object({ sku: z.string().regex(/^SKU-\d{4}$/) }),
+      );
+
+      await generatePreviews(registryOf(composition), { outdir });
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        'sku/placeholder: using fallback preview, the prompt does not build with placeholders (add to the fixture: sku)',
+      );
+    });
+
+    it('should keep building when a placeholder or a fixture value cannot be written as JSON', async () => {
+      const circular: Record<string, unknown> = {};
+      circular['self'] = circular;
+      const composition = createPromptComposition({
+        id: 'total',
+        components: [
+          createPromptComponent({
+            key: 'total',
+            schema: z.object({ data: z.object({ a: z.string(), n: z.bigint() }), any: z.any() }),
+            template: ({ input }) => JSON.stringify(input),
+          }),
+        ],
+      });
+
+      const stats = await generatePreviews(
+        registryOf(entry(composition, { partial: { any: circular } })),
+        { outdir, metadata: false },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 1, totalFailed: 0 });
+      expect(await read('total_partial.txt')).toContain('- data: {"a":"{{data.a}}","n":"0"}\n');
+    });
+
+    it.each([
+      [new Error('bad \u001b[2Jkey'), 'Reason: bad [2Jkey'],
+      ['plain text', 'Reason: plain text'],
+    ])('should write the reason %j as readable text', async (thrown, expected) => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'k',
+            template: () => {
+              // eslint-disable-next-line @typescript-eslint/only-throw-error -- a template can throw anything
+              throw thrown;
+            },
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf(entry(composition, { main: {} })), {
+        outdir,
+        metadata: false,
+      });
+
+      expect(await read('a_main.txt')).toContain(expected);
+    });
+
+    it('should count a preview that cannot be written as failed and keep going', async () => {
+      await mkdir(join(outdir, 'a_first.txt'), { recursive: true });
+      const registry = registryOf(
+        entry(createComposition('a'), { first: { q: 'x' }, second: { q: 'y' } }),
+      );
+
+      const stats = await generatePreviews(registry, { outdir, metadata: false });
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 0, totalFailed: 1 });
+      expect(await read('a_second.txt')).toBe('Q=y\n');
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to generate preview for a/first',
+        expect.any(Error),
+      );
+    });
+
+    it('should not count a warning for a preview that was not written', async () => {
+      await mkdir(join(outdir, 'a_half.txt'), { recursive: true });
+      const schema = z.object({ q: z.string(), r: z.string() });
+      const registry = registryOf(entry(createComposition('a', schema), { half: { q: 'x' } }));
+
+      const stats = await generatePreviews(registry, { outdir });
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should explain that the output directory cannot be created', async () => {
+      await writeFile(join(root, 'out'), 'not a directory');
+      const registry = registryOf(entry(createComposition('a'), { ok: { q: 'x' } }));
+
+      const result = generatePreviews(registry, { outdir });
+
+      await expect(result).rejects.toThrow(UserError);
+      await expect(result).rejects.toThrow(`Cannot create the output directory: ${outdir}\n`);
+    });
+  });
+
+  describe('filters', () => {
+    const registry = () =>
+      registryOf(
+        entry(createComposition('a'), { main: { q: 'x' }, other: { q: 'x' } }),
+        entry(createComposition('b'), { main: { q: 'x' } }),
+      );
+
+    it('should build only the given composition', async () => {
+      const stats = await generatePreviews(registry(), {
+        outdir,
+        compositionId: 'a',
+        metadata: false,
+      });
+
+      expect(stats.totalBuilds).toBe(2);
+      expect(await listing()).toEqual(['a_main.txt', 'a_other.txt']);
+    });
+
+    it('should build only the given fixture, of every composition', async () => {
+      const stats = await generatePreviews(registry(), {
+        outdir,
+        fixtureName: 'main',
+        metadata: false,
+      });
+
+      expect(stats.totalBuilds).toBe(2);
+      expect(await listing()).toEqual(['a_main.txt', 'b_main.txt']);
+    });
+
+    it('should combine both filters', async () => {
+      await generatePreviews(registry(), {
+        outdir,
+        compositionId: 'a',
+        fixtureName: 'other',
+        metadata: false,
+      });
+
+      expect(await listing()).toEqual(['a_other.txt']);
+    });
+
+    it.each([
+      [{ compositionId: 'zz' }, 'Composition "zz" not found.\nAvailable compositions: a, b'],
+      [{ fixtureName: 'zz' }, 'Fixture "zz" not found.\nAvailable fixtures: main, other'],
+      [
+        { compositionId: 'b', fixtureName: 'other' },
+        'Fixture "other" not found in composition "b".\nAvailable fixtures: main',
+      ],
+    ])(
+      'should reject the filters %j without creating the output directory',
+      async (filters, message) => {
+        await expect(generatePreviews(registry(), { outdir, ...filters })).rejects.toThrow(
+          new RegExp(`^${message.replaceAll(/[.]/g, '\\.')}$`),
+        );
+        expect(existsSync(outdir)).toBe(false);
+      },
+    );
+  });
+
+  describe('names', () => {
+    const invalidNames = [
+      '../x',
+      'a/b',
+      'a\\b',
+      'a:b',
+      'a<b',
+      'a>b',
+      'a"b',
+      'a|b',
+      'a?b',
+      'a*b',
+      'a\nb',
+      'a‮b',
+      'a b',
+      'a b',
+      'a\ud800',
+      ' ',
+      '',
+    ];
+
+    it.each(invalidNames)(
+      'should reject the fixture name %j before touching the disk',
+      async (name) => {
+        await mkdir(outdir);
+        await writeFile(join(outdir, 'a_stale.txt'), 'x');
+        const registry = registryOf(entry(createComposition('a'), { [name]: { q: 'x' } }));
+
+        await expect(generatePreviews(registry, { outdir })).rejects.toThrow(
+          /Invalid fixture name [^]* in composition "a"/,
+        );
+        expect(await listing()).toEqual(['a_stale.txt']);
       },
     );
 
     it.each([
       ['a', 'b_c', 'a_b', 'c'],
       ['a', 'Main', 'a', 'main'],
-      ['a', '\u00e9', 'a', 'e\u0301'],
+      ['a', 'é', 'a', 'é'],
     ])('should reject %s/%s and %s/%s sharing a file', async (id1, name1, id2, name2) => {
-      mockRegistry.getCompositions.mockReturnValue(
+      const registry =
         id1 === id2
-          ? [createEntry(id1, { [name1]: { field: 'x' }, [name2]: { field: 'x' } })]
-          : [
-              createEntry(id1, { [name1]: { field: 'x' } }),
-              createEntry(id2, { [name2]: { field: 'x' } }),
-            ],
-      );
+          ? registryOf(entry(createComposition(id1), { [name1]: { q: 'x' }, [name2]: { q: 'x' } }))
+          : registryOf(
+              entry(createComposition(id1), { [name1]: { q: 'x' } }),
+              entry(createComposition(id2), { [name2]: { q: 'x' } }),
+            );
 
-      await expect(generatePreviews(mockRegistry, { outdir: '.promptype/builds' })).rejects.toThrow(
+      await expect(generatePreviews(registry, { outdir })).rejects.toThrow(
         /write the same preview file/,
       );
-      expect(mockMkdir).not.toHaveBeenCalled();
-      expect(mockUnlink).not.toHaveBeenCalled();
-      expect(mockWriteFile).not.toHaveBeenCalled();
+      expect(existsSync(outdir)).toBe(false);
     });
 
-    it('should end previews with exactly one newline', async () => {
-      const entry = createEntry('a', { main: { field: 'x' } });
-      mockRegistry.getCompositions.mockReturnValue([entry]);
+    it.each([null, [], 'text'])(
+      'should reject the fixture %j that is not an object',
+      async (fixture) => {
+        const registry = registryOf(
+          entry(createComposition('a'), { broken: fixture as unknown as Record<string, unknown> }),
+        );
 
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
-      entry.composition.build.mockReturnValue({ asString: () => 'content\n' });
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
+        await expect(generatePreviews(registry, { outdir })).rejects.toThrow(
+          'Fixture "broken" of composition "a" must be an object with the input fields.',
+        );
+      },
+    );
 
-      expect(mockWriteFile.mock.calls.map((call) => call[1])).toEqual(['content\n', 'content\n']);
-    });
-  });
-
-  describe('error handling', () => {
-    it('should replace an existing preview instead of writing through it', async () => {
-      await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        fixtureName: 'complete',
-      });
-
-      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('test-comp_complete.txt'), {
-        force: true,
-      });
-      expect(mockRm.mock.invocationCallOrder[0]).toBeLessThan(
-        mockWriteFile.mock.invocationCallOrder[0] ?? 0,
-      );
-    });
-
-    it('should not count a warning for a preview that was not written', async () => {
-      mockWriteFile.mockRejectedValueOnce(new Error('Write failed'));
-
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        fixtureName: 'partial',
-      });
-
-      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
-    });
-
-    it('should strip control characters from the reason in the preview', async () => {
-      const entry = createEntry('a', { main: { field: 'x' } });
-      entry.composition.build.mockImplementation(() => {
-        throw new Error('bad \u001b[2Jkey');
-      });
-      mockRegistry.getCompositions.mockReturnValue([entry]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockWriteFile.mock.calls[0]?.[1]).toContain('Reason: bad [2Jkey');
-    });
-
-    it('should continue on error and log failure', async () => {
-      mockWriteFile.mockRejectedValueOnce(new Error('Write failed'));
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.error).toHaveBeenCalled();
-      expect(stats.totalBuilds).toBe(1); // Only the second one succeeded
-      expect(stats.totalFailed).toBe(1);
-    });
-
-    it('should handle build errors gracefully', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'failing',
-            schema: z.object({ required: z.string() }),
-            build: vi.fn(() => {
-              throw new Error('Build failed');
-            }),
-          },
-          fixtures: {
-            bad: {},
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('using fallback preview'),
-      );
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalledTimes(1);
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).toContain('[Promptype] Preview generated with placeholder fallback.');
-      expect(content).toContain('{{required}}');
-    });
-  });
-
-  describe('logging', () => {
-    it('should log success messages by default', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.success).toHaveBeenCalled();
-    });
-
-    it('should log fixture warnings as indented details', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.warnDetail).toHaveBeenCalledWith(
-        expect.stringContaining('partial fixture (missing: field2)'),
-      );
-      expect(mockLogger.warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('test-comp/partial'),
+    it('should reject an empty registry', async () => {
+      await expect(generatePreviews(registryOf(), { outdir })).rejects.toThrow(
+        'The registry has no compositions. Add one to the config file.',
       );
     });
   });
 
-  describe('edge cases - null and undefined values', () => {
-    it('should handle fixture with null values', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'with-null',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string().nullable(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-            })),
-          },
-          fixtures: {
-            test: { field1: 'value', field2: null },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalled();
-    });
-
-    it('should handle fixture with undefined values', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'with-undefined',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string().optional(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Field1: ${data.field1}`,
-            })),
-          },
-          fixtures: {
-            test: { field1: 'value', field2: undefined },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile.mock.calls[0]?.[1]).toContain('field2 (optional) → not provided');
-    });
-  });
-
-  describe('edge cases - complex schemas', () => {
-    it('should handle schema with nested objects', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'nested-schema',
-            schema: z.object({
-              simple: z.string(),
-              nested: z.object({
-                inner: z.string(),
-              }),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Simple: ${data.simple}, Inner: ${data.nested.inner}`,
-            })),
-          },
-          fixtures: {
-            test: {
-              simple: 'value',
-              nested: { inner: 'nested value' },
-            },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).toContain('✓ simple (required)');
-      expect(content).toContain('✓ nested (required)');
-    });
-
-    it('should handle schema with array fields', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'array-schema',
-            schema: z.object({
-              name: z.string(),
-              tags: z.array(z.string()),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Name: ${data.name}, Tags: ${data.tags.join(', ')}`,
-            })),
-          },
-          fixtures: {
-            test: {
-              name: 'Test',
-              tags: ['tag1', 'tag2'],
-            },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).toContain('✓ name (required)');
-      expect(content).toContain('✓ tags (required)');
-    });
-  });
-
-  describe('edge cases - rendered content', () => {
-    it('should handle empty rendered content', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'empty-render',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => '',
-            })),
-          },
-          fixtures: {
-            test: { field: 'value' },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalled();
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      // Empty content should still have metadata header
-      expect(content).toContain('---');
-      expect(content).toContain('Composition ID: empty-render');
-      expect(content).not.toContain('placeholder fallback');
-      expect(stats.totalFailed).toBe(0);
-    });
-  });
-
-  describe('edge cases - special characters in names', () => {
-    it('should handle composition ID with special characters', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'comp-with-special@chars!',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => 'test content',
-            })),
-          },
-          fixtures: {
-            test: { field: 'value' },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      // File should be created with the special chars in filename
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('comp-with-special@chars!_test.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
+  describe('stale previews', () => {
+    const registry = () =>
+      registryOf(
+        entry(createComposition('a'), { ok: { q: 'x' } }),
+        entry(createComposition('b'), { ok: { q: 'x' } }),
       );
+
+    async function seed(...names: string[]): Promise<void> {
+      await mkdir(outdir, { recursive: true });
+      for (const name of names) {
+        await writeFile(join(outdir, name), 'old');
+      }
+    }
+
+    it('should remove the previews that no fixture generates, and log their number', async () => {
+      await seed('a_old.txt', 'b_old.txt', 'unrelated.txt');
+
+      await generatePreviews(registry(), { outdir, metadata: false });
+
+      expect(await listing()).toEqual(['a_ok.txt', 'b_ok.txt', 'unrelated.txt']);
+      expect(mockLogger.info).toHaveBeenCalledWith('Removed 2 stale previews before build');
     });
 
-    it('should handle fixture name with special characters', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'normal-comp',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => 'test content',
-            })),
-          },
-          fixtures: {
-            'fixture-with-special!@#': { field: 'value' },
-          },
-        },
+    it('should use the singular for one stale preview', async () => {
+      await seed('a_old.txt');
+
+      await generatePreviews(registry(), { outdir });
+
+      expect(mockLogger.info).toHaveBeenCalledWith('Removed 1 stale preview before build');
+    });
+
+    it('should log nothing when no preview is stale', async () => {
+      await generatePreviews(registry(), { outdir });
+      await generatePreviews(registry(), { outdir });
+
+      expect(mockLogger.info).not.toHaveBeenCalled();
+    });
+
+    it('should remove only .txt files, never directories, and only of the target compositions', async () => {
+      await seed('a_old.txt', 'b_old.txt', 'ab.txt', 'a_old.md', 'notes.txt');
+      await mkdir(join(outdir, 'a_dir.txt'));
+
+      await generatePreviews(registry(), { outdir, compositionId: 'a' });
+
+      expect(await listing()).toEqual([
+        'a_dir.txt',
+        'a_ok.txt',
+        'a_old.md',
+        'ab.txt',
+        'b_old.txt',
+        'notes.txt',
       ]);
+    });
 
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('normal-comp_fixture-with-special!@#.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
+    it('should keep the previews of a composition whose id continues the target id', async () => {
+      const prefixed = registryOf(
+        entry(createComposition('a'), { main: { q: 'x' } }),
+        entry(createComposition('a_b'), { main: { q: 'x' } }),
       );
+      await seed('a_old.txt', 'a_b_main.txt');
+
+      await generatePreviews(prefixed, { outdir, compositionId: 'a' });
+
+      expect(await listing()).toEqual(['a_b_main.txt', 'a_main.txt']);
     });
 
-    it('should handle multiple compositions with same fixture name', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'comp-1',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => 'content 1',
-            })),
-          },
-          fixtures: {
-            common: { field: 'value1' },
-          },
-        },
-        {
-          composition: {
-            id: 'comp-2',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => 'content 2',
-            })),
-          },
-          fixtures: {
-            common: { field: 'value2' },
-          },
-        },
-      ]);
+    it('should delete a hand-written file named like a preview (the directory is for previews only)', async () => {
+      await seed('a_notes.txt');
 
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
+      await generatePreviews(registry(), { outdir });
 
-      expect(stats.totalBuilds).toBe(2);
-      // Should create different files: comp-1_common.txt and comp-2_common.txt
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('comp-1_common.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
-      );
-      expect(mockWriteFile).toHaveBeenCalledWith(
-        expect.stringContaining('comp-2_common.txt'),
-        expect.any(String),
-        { encoding: 'utf-8', flag: 'wx' },
-      );
-    });
-  });
-
-  describe('coverage branches', () => {
-    it('should log stale cleanup info with singular and skip non-file entries', async () => {
-      mockReaddir.mockResolvedValue([
-        createFileDirent('test-comp_stale.txt'),
-        createFileDirent('test-comp_stale.md'),
-        createNonFileDirent('test-comp_dir'),
-      ] as any);
-
-      await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-      });
-
-      expect(mockUnlink).toHaveBeenCalledTimes(1);
-      expect(mockLogger.info).toHaveBeenCalledWith(
-        expect.stringContaining('Removed 1 stale preview'),
-      );
+      expect(await listing()).not.toContain('a_notes.txt');
     });
 
-    it('should log stale cleanup info with plural', async () => {
-      mockReaddir.mockResolvedValue([
-        createFileDirent('test-comp_old-one.txt'),
-        createFileDirent('test-comp_old-two.txt'),
-      ] as any);
+    it.each([
+      ['--no-clean', { clean: false }],
+      ['a fixture filter', { fixtureName: 'ok' }],
+    ])('should keep stale previews with %s', async (_name, options) => {
+      await seed('a_old.txt');
 
-      await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-      });
+      await generatePreviews(registry(), { outdir, ...options });
 
-      expect(mockUnlink).toHaveBeenCalledTimes(2);
-      expect(mockLogger.info).toHaveBeenCalledWith(
-        expect.stringContaining('Removed 2 stale previews'),
-      );
-    });
-
-    it('should build array and object placeholders for missing complex fields', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'complex-placeholder',
-            schema: z.object({
-              trigger: z.string(),
-              tags: z.array(z.string()),
-              profile: z.object({
-                name: z.string(),
-                nickname: z.string().optional(),
-              }),
-            }),
-            build: vi.fn(() => {
-              throw new Error('force fallback');
-            }),
-          },
-          fixtures: {
-            partial: { trigger: 'ok' },
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).toContain('- tags: ["{{tags}}"]');
-      expect(content).toContain('- profile: {"name":"{{profile.name}}"}');
-    });
-
-    it('should use schema options and literal values for missing placeholders', async () => {
-      const buildSpy = vi.fn(() => {
-        throw new Error('force fallback');
-      });
-
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'enum-literal-partial',
-            schema: z.object({
-              trigger: z.string(),
-              mode: z.enum(['safe', 'fast']),
-              kind: z.literal('audit'),
-            }),
-            build: buildSpy,
-          },
-          fixtures: {
-            partial: { trigger: 'ok' },
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(buildSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mode: 'safe',
-          kind: 'audit',
-        }),
-      );
-    });
-
-    it('should fallback to text placeholder when all candidates fail', async () => {
-      const alwaysFalseField = {
-        isOptional: () => false,
-        safeParse: () => ({ success: false }),
-      };
-      const alwaysTrueField = {
-        isOptional: () => false,
-        safeParse: () => ({ success: true }),
-      };
-      const buildSpy = vi.fn(() => {
-        throw new Error('force fallback');
-      });
-
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'fallback-placeholder',
-            schema: {
-              shape: {
-                trigger: alwaysTrueField,
-                reject: alwaysFalseField,
-              },
-            },
-            build: buildSpy,
-          },
-          fixtures: {
-            partial: { trigger: 'ok' },
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(buildSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          reject: '{{reject}}',
-        }),
-      );
-    });
-
-    it('should log complete fixture build errors through logger.error', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'complete-error',
-            schema: z.object({
-              role: z.string(),
-            }),
-            build: vi.fn(() => {
-              throw new Error('complete failed');
-            }),
-          },
-          fixtures: {
-            main: { role: 'assistant' },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to generate preview for complete-error/main'),
-        expect.any(Error),
-      );
-      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
-      expect(mockLogger.success).not.toHaveBeenCalled();
-      // The fallback preview replaces the old one, so the failure is visible in the file too
-      expect(mockWriteFile.mock.calls[0]?.[1]).toMatch(/Preview failed.*\nReason: complete failed/);
-    });
-
-    it('should evaluate hasPlaceholder false branch for non-string values', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'number-placeholder',
-            schema: z.object({
-              trigger: z.string(),
-              count: z.number(),
-            }),
-            build: vi.fn(() => {
-              throw new Error('force fallback');
-            }),
-          },
-          fixtures: {
-            partial: { trigger: 'ok' },
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).not.toContain('- count:');
-    });
-
-    it('should handle non-Error throw values in build fallback', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'non-error-throw',
-            schema: z.object({
-              required: z.string(),
-            }),
-            build: vi.fn(() => {
-              // eslint-disable-next-line @typescript-eslint/only-throw-error -- intentional for branch coverage
-              throw 'non-error-thrown';
-            }),
-          },
-          fixtures: {
-            partial: {},
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0]?.[1] as string;
-      expect(content).toContain('Reason: non-error-thrown');
-    });
-
-    it('should handle undefined child schemas inside object placeholder generation', async () => {
-      const buildSpy = vi.fn(() => {
-        throw new Error('force fallback');
-      });
-
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'undefined-child-schema',
-            schema: {
-              shape: {
-                trigger: {
-                  isOptional: () => false,
-                  safeParse: () => ({ success: true }),
-                },
-                payload: {
-                  isOptional: () => false,
-                  shape: {
-                    child: undefined,
-                  },
-                  safeParse: (value: unknown) => ({
-                    success: typeof value === 'object' && value !== null && !Array.isArray(value),
-                  }),
-                },
-              },
-            },
-            build: buildSpy,
-          },
-          fixtures: {
-            partial: { trigger: 'ok' },
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(buildSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: { child: '{{payload.child}}' },
-        }),
-      );
+      expect(await listing()).toContain('a_old.txt');
+      expect(mockLogger.info).not.toHaveBeenCalled();
     });
   });
 });

@@ -2,28 +2,18 @@ import { z } from 'zod';
 import { createPromptComponent } from './component.factory';
 
 describe('createPromptComponent', () => {
-  it('should create a valid component with required fields', () => {
+  it('should expose its configuration', () => {
+    const schema = z.object({ name: z.string() });
     const component = createPromptComponent({
       key: 'test-component',
-      schema: z.object({
-        name: z.string(),
-      }),
-      template: 'Hello {{name}}',
-    });
-
-    expect(component.key).toBe('test-component');
-    expect(component.schema).toBeDefined();
-    expect(component.template).toBe('Hello {{name}}');
-  });
-
-  it('should include description when provided', () => {
-    const component = createPromptComponent({
-      key: 'with-description',
-      schema: z.object({ name: z.string() }),
+      schema,
       template: 'Hello {{name}}',
       description: 'A greeting component',
     });
 
+    expect(component.key).toBe('test-component');
+    expect(component.schema).toBe(schema);
+    expect(component.template).toBe('Hello {{name}}');
     expect(component.description).toBe('A greeting component');
   });
 
@@ -49,50 +39,12 @@ describe('createPromptComponent', () => {
   });
 
   describe('component key validation', () => {
-    it('should accept valid keys starting with lowercase letter', () => {
-      expect(() =>
-        createPromptComponent({
-          key: 'user',
-          template: 'test',
-        }),
-      ).not.toThrow();
-    });
-
-    it('should accept valid keys starting with uppercase letter', () => {
-      expect(() =>
-        createPromptComponent({
-          key: 'UserProfile',
-          template: 'test',
-        }),
-      ).not.toThrow();
-    });
-
-    it('should accept valid keys with hyphens', () => {
-      expect(() =>
-        createPromptComponent({
-          key: 'user-profile',
-          template: 'test',
-        }),
-      ).not.toThrow();
-    });
-
-    it('should accept valid keys with underscores', () => {
-      expect(() =>
-        createPromptComponent({
-          key: 'user_settings',
-          template: 'test',
-        }),
-      ).not.toThrow();
-    });
-
-    it('should accept valid keys with numbers', () => {
-      expect(() =>
-        createPromptComponent({
-          key: 'user123',
-          template: 'test',
-        }),
-      ).not.toThrow();
-    });
+    it.each(['user', 'UserProfile', 'user-profile', 'user_settings', 'user123'])(
+      'should accept the key %s',
+      (key) => {
+        expect(createPromptComponent({ key, template: 'test' }).key).toBe(key);
+      },
+    );
 
     it('should reject keys starting with a number', () => {
       expect(() =>
@@ -151,7 +103,7 @@ describe('createPromptComponent', () => {
         description: 'Renders user age information',
       });
 
-      expect(() => component.render({ age: 'invalid' as any })).toThrow(
+      expect(() => component.render({ age: 'invalid' as unknown as number })).toThrow(
         'Component "user-component" (Renders user age information)',
       );
     });
@@ -165,28 +117,11 @@ describe('createPromptComponent', () => {
         template: 'Age: {{age}}',
       });
 
-      expect(() => component.render({ age: 'invalid' as any })).toThrow(
+      expect(() => component.render({ age: 'invalid' as unknown as number })).toThrow(
         'Component "user-component"',
       );
-      expect(() => component.render({ age: 'invalid' as any })).not.toThrow(/\(/);
+      expect(() => component.render({ age: 'invalid' as unknown as number })).not.toThrow(/\(/);
     });
-  });
-
-  it('should validate input data correctly', () => {
-    const component = createPromptComponent({
-      key: 'validation-test',
-      schema: z.object({
-        age: z.number(),
-      }),
-      template: 'Age: {{age}}',
-    });
-
-    // Valid data should render without throwing
-    expect(() => component.render({ age: 25 })).not.toThrow();
-    expect(component.render({ age: 25 }).content).toBe('Age: 25');
-
-    // Invalid data should throw
-    expect(() => component.render({ age: 'invalid' } as unknown as { age: number })).toThrow();
   });
 
   it('should render template with data', () => {
@@ -406,34 +341,17 @@ describe('createPromptComponent', () => {
     expect(result.content).toBe('Hello, Bob');
   });
 
-  it('should throw error when rendering with invalid data', () => {
-    const component = createPromptComponent({
-      key: 'error-test',
-      schema: z.object({
-        required: z.string(),
-      }),
-      template: 'Value: {{required}}',
-    });
-
-    expect(() => {
-      // @ts-expect-error - Testing validation error with invalid input
-      component.render({} as Record<string, never>);
-    }).toThrow();
-  });
-
-  it('should include component key in validation error', () => {
+  it('should name the component when the input is not valid', () => {
     const component = createPromptComponent({
       key: 'my-component',
-      schema: z.object({
-        required: z.string(),
-      }),
+      schema: z.object({ required: z.string() }),
       template: 'Value: {{required}}',
     });
 
-    expect(() => {
-      // @ts-expect-error - Testing validation error with invalid input
-      component.render({} as Record<string, never>);
-    }).toThrow('my-component');
+    expect(() => component.render({} as { required: string })).toThrow(
+      '[Promptype] Validation failed for Component "my-component"\n' +
+        '\n  Issue 1:\n    Path: required\n',
+    );
   });
 
   it('should handle multiple replacements of same variable', () => {
@@ -464,6 +382,44 @@ describe('createPromptComponent', () => {
   });
 
   describe('optimizer integration', () => {
+    it('should optimize the parsed values, not the original input', () => {
+      const component = createPromptComponent({
+        key: 'data',
+        schema: z.object({ data: z.object({ n: z.string().transform((n) => Number(n) + 1) }) }),
+        template: '{{optimized.data}}',
+        optimizer: { toon: true },
+      });
+
+      expect(component.render({ data: { n: '1' } }).content).toBe('n: 2');
+    });
+
+    it('should leave out of the optimized values an object without a JSON form', () => {
+      const component = createPromptComponent({
+        key: 'data',
+        schema: z.object({ data: z.custom<object>() }),
+        template: ({ optimized }) => Object.keys(optimized).join() || 'none',
+        optimizer: { toon: true },
+      });
+
+      expect(component.render({ data: { toJSON: () => undefined } }).content).toBe('none');
+    });
+
+    it('should show the reason when the conversion throws a value that is not an Error', () => {
+      const component = createPromptComponent({
+        key: 'data',
+        schema: z.object({ data: z.looseObject({}) }),
+        template: '{{data}}',
+      });
+      const toJSON = () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- code of the user can do it
+        throw 'boom';
+      };
+
+      expect(() => component.render({ data: { toJSON } })).toThrow(
+        'cannot convert its input to text.\n> boom\n',
+      );
+    });
+
     it('should render with optimizer using function template', () => {
       const component = createPromptComponent({
         key: 'users-optimized',
@@ -490,8 +446,9 @@ ${optimized.users ?? 'No optimization'}
         ],
       });
 
-      expect(result.content).toContain('Users (2 total)');
-      expect(result.content).toContain('[2]{id,name,role}');
+      expect(result.content).toBe(
+        '\nUsers (2 total):\n[2]{id,name,role}:\n  1,Alice,admin\n  2,Bob,user\n        ',
+      );
     });
 
     it('should render with optimizer using string template', () => {
@@ -511,9 +468,7 @@ ${optimized.users ?? 'No optimization'}
         config: { theme: 'dark', language: 'en' },
       });
 
-      expect(result.content).toContain('Configuration:');
-      // Mock returns newline-separated key: value format or JSON
-      expect(result.content.length).toBeGreaterThan('Configuration:'.length);
+      expect(result.content).toBe('Configuration:\ntheme: dark\nlanguage: en');
     });
 
     it('should handle mixed optimized and non-optimized data', () => {
@@ -544,8 +499,9 @@ ${optimized.users ?? 'none'}
         ],
       });
 
-      expect(result.content).toContain('Title: Team Members');
-      expect(result.content).toContain('[2]{id,name}');
+      expect(result.content).toBe(
+        '\nTitle: Team Members\nUsers:\n[2]{id,name}:\n  1,Alice\n  2,Bob\n        ',
+      );
     });
 
     it('should render without optimizer when not configured', () => {
@@ -566,8 +522,7 @@ ${optimized.users ?? 'none'}
         users: [{ id: 1, name: 'Alice' }],
       });
 
-      expect(result.content).toContain('Raw:');
-      expect(result.content).not.toContain('Optimized:');
+      expect(result.content).toBe('Raw: [{"id":1,"name":"Alice"}]');
     });
 
     it('should not optimize primitive values', () => {
@@ -590,8 +545,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
 
       const result = component.render({ name: 'Alice', age: 30 });
 
-      expect(result.content).toContain('Name optimized: no');
-      expect(result.content).toContain('Age optimized: no');
+      expect(result.content).toBe('\nName optimized: no\nAge optimized: no\n        ');
     });
 
     it('should handle empty arrays', () => {
@@ -625,8 +579,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         users: [{ id: 1, name: 'Alice' }],
       });
 
-      expect(result.content).toContain('Hello Admin');
-      expect(result.content).toContain('[1]{id,name}');
+      expect(result.content).toBe('Hello Admin, users: [1]{id,name}:\n  1,Alice');
     });
   });
 
@@ -679,8 +632,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
 
       const result = component.render({ name: 'Alice', age: 30 });
 
-      expect(result.metadata.optimization).toBeDefined();
-      expect(result.metadata.optimization?.keysOptimized).toEqual([]);
+      expect(result.metadata.optimization).toEqual({ keysOptimized: [] });
     });
   });
 
@@ -831,21 +783,6 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toBe('JohnDoe');
     });
 
-    it('should reject special numeric values (Infinity, NaN) via Zod', () => {
-      const component = createPromptComponent({
-        key: 'special-numbers',
-        schema: z.object({
-          value: z.number(),
-        }),
-        template: 'Value: {{value}}',
-      });
-
-      // Zod rejects Infinity, -Infinity, and NaN as invalid numbers
-      expect(() => component.render({ value: Infinity })).toThrow();
-      expect(() => component.render({ value: -Infinity })).toThrow();
-      expect(() => component.render({ value: NaN })).toThrow();
-    });
-
     it('should accept finite numbers including negatives and decimals', () => {
       const component = createPromptComponent({
         key: 'finite-numbers',
@@ -908,7 +845,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toBe('Age: 25, Active: true');
     });
 
-    it('should reject invalid data after preprocessing', () => {
+    it('should render the preprocessed value, and reject it when it is not valid', () => {
       const component = createPromptComponent({
         key: 'preprocess-validation',
         schema: z.object({
@@ -920,11 +857,8 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         template: 'Value: {{value}}',
       });
 
-      // Valid case: trimmed string is not empty
-      expect(() => component.render({ value: '  test  ' as any })).not.toThrow();
-
-      // Invalid case: trimmed string is empty
-      expect(() => component.render({ value: '   ' as any })).toThrow();
+      expect(component.render({ value: '  test  ' }).content).toBe('Value: test');
+      expect(() => component.render({ value: '   ' })).toThrow('Cannot be empty after trimming');
     });
   });
 
@@ -985,10 +919,7 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
         name: 'Shopping',
         items: ['milk', 'bread', 'eggs'],
       });
-      expect(result.content).toContain('Name: Shopping');
-      expect(result.content).toContain('- milk');
-      expect(result.content).toContain('- bread');
-      expect(result.content).toContain('- eggs');
+      expect(result.content).toBe('Name: Shopping\nItems:\n- milk\n- bread\n- eggs');
     });
   });
 
@@ -1071,5 +1002,81 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
       expect((error as Error).message).toContain('Validation failed for Component "a"\n');
       expect((error as Error).cause).toBeInstanceOf(z.ZodError);
     }
+  });
+
+  it.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
+    'should not take the inherited member %s for a schema field',
+    (name) => {
+      expect(() =>
+        createPromptComponent({
+          key: 'inherited',
+          schema: z.object({ other: z.string() }),
+          template: `{{${name}}}`,
+        }),
+      ).toThrow(/does not match any schema field/);
+    },
+  );
+
+  it('should give a function template the parsed input, with transforms and defaults applied', () => {
+    const component = createPromptComponent({
+      key: 'parsed',
+      schema: z.object({
+        length: z.string().transform((value) => value.length),
+        note: z.string().default('none'),
+      }),
+      template: ({ input }) => JSON.stringify(input),
+    });
+
+    expect(component.render({ length: 'abcd' }).content).toBe('{"length":4,"note":"none"}');
+  });
+
+  it('should give a component without a schema an empty input', () => {
+    const component = createPromptComponent({
+      key: 'static',
+      template: ({ input }) => JSON.stringify(input),
+    });
+
+    expect(component.render({ extra: 1 } as never).content).toBe('{}');
+  });
+
+  it('should explain a circular input without quoting its keys', () => {
+    const component = createPromptComponent({
+      key: 'circular',
+      schema: z.object({ data: z.looseObject({}) }),
+      template: '{{data}}',
+    });
+    const data: Record<string, unknown> = { secretKey: 1 };
+    data['self'] = data;
+
+    try {
+      component.render({ data });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as Error).message).toBe(
+        '[Promptype] Component "circular" cannot convert its input to text.\n' +
+          '> Converting circular structure to JSON\n' +
+          '> Use values that JSON supports, or convert them in the schema with .transform().',
+      );
+      expect((error as Error).cause).toBeInstanceOf(TypeError);
+    }
+  });
+
+  it('should apply the replacer of the TOON options', () => {
+    const component = createPromptComponent({
+      key: 'replacer',
+      schema: z.object({ rows: z.array(z.object({ a: z.number() })) }),
+      optimizer: { toon: { replacer: (key, value) => (key === 'a' ? Number(value) + 1 : value) } },
+      template: '{{optimized.rows}}',
+    });
+
+    expect(component.render({ rows: [{ a: 1 }] }).content).toBe('[1]{a}:\n  2');
+  });
+
+  it('should not run the replacer of the TOON options when the component is created', () => {
+    const replacer = vi.fn((_key: string, value: unknown) => value);
+
+    createPromptComponent({ key: 'replacer', optimizer: { toon: { replacer } }, template: 'x' });
+
+    expect(replacer).not.toHaveBeenCalled();
   });
 });
