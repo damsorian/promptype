@@ -51,25 +51,19 @@ describe('optimizeInput', () => {
         { id: 2, name: 'Bob', role: 'user' },
       ],
     };
-    const config: OptimizerConfig = { toon: true };
 
-    const result = optimizeInput(input, config);
+    const result = optimizeInput(input, { toon: true });
 
-    expect(result.optimized['users']).toBeDefined();
-    expect(result.optimized['users']).toContain('[2]{id,name,role}');
-    // Exact shape: no token metrics in optimization metadata
+    expect(result.optimized).toEqual({
+      users: '[2]{id,name,role}:\n  1,Alice,admin\n  2,Bob,user',
+    });
     expect(result.metadata).toEqual({ keysOptimized: ['users'] });
   });
 
   it('should optimize nested objects with TOON', () => {
-    const input = {
-      config: { theme: 'dark', language: 'en' },
-    };
-    const config: OptimizerConfig = { toon: true };
+    const result = optimizeInput({ config: { theme: 'dark', language: 'en' } }, { toon: true });
 
-    const result = optimizeInput(input, config);
-
-    expect(result.optimized['config']).toBeDefined();
+    expect(result.optimized).toEqual({ config: 'theme: dark\nlanguage: en' });
     expect(result.metadata.keysOptimized).toEqual(['config']);
   });
 
@@ -87,26 +81,24 @@ describe('optimizeInput', () => {
     expect(result.metadata.keysOptimized).toEqual([]);
   });
 
-  it('should handle mixed data types correctly', () => {
+  it('should optimize only the objects and arrays of objects of a mixed input', () => {
     const input = {
-      name: 'Alice', // primitive - not optimized
+      name: 'Alice',
       users: [
         { id: 1, name: 'Bob' },
         { id: 2, name: 'Charlie' },
-      ], // array of objects - optimized
-      tags: ['admin', 'ops'], // array of primitives - not optimized
-      config: { theme: 'dark' }, // nested object - optimized
+      ],
+      tags: ['admin', 'ops'],
+      config: { theme: 'dark' },
     };
-    const config: OptimizerConfig = { toon: true };
 
-    const result = optimizeInput(input, config);
+    const result = optimizeInput(input, { toon: true });
 
-    expect(result.optimized['users']).toBeDefined();
-    expect(result.optimized['config']).toBeDefined();
-    expect(result.optimized['name']).toBeUndefined();
-    expect(result.optimized['tags']).toBeUndefined();
-    expect(result.metadata.keysOptimized).toContain('users');
-    expect(result.metadata.keysOptimized).toContain('config');
+    expect(result.optimized).toEqual({
+      users: '[2]{id,name}:\n  1,Bob\n  2,Charlie',
+      config: 'theme: dark',
+    });
+    expect(result.metadata.keysOptimized).toEqual(['users', 'config']);
   });
 
   it('should pass the TOON options to the encoder', () => {
@@ -156,18 +148,6 @@ describe('optimizeInput', () => {
     expect(metadata.keysOptimized).toEqual(['ok']);
   });
 
-  it('should return no optimized keys when no values are optimizable', () => {
-    const input = {
-      name: 'Alice',
-      age: 30,
-    };
-    const config: OptimizerConfig = { toon: true };
-
-    const result = optimizeInput(input, config);
-
-    expect(result.metadata.keysOptimized).toEqual([]);
-  });
-
   it('should handle empty input object', () => {
     const input = {};
     const config: OptimizerConfig = { toon: true };
@@ -193,22 +173,14 @@ describe('optimizeInput', () => {
     expect(result.metadata.keysOptimized).toEqual([]);
   });
 
-  it('should handle deeply nested structures', () => {
-    const input = {
-      data: {
-        users: [
-          {
-            id: 1,
-            profile: { name: 'Alice', age: 30 },
-          },
-        ],
-      },
-    };
-    const config: OptimizerConfig = { toon: true };
+  it('should optimize nested structures as a whole', () => {
+    const input = { data: { users: [{ id: 1, profile: { name: 'Alice', age: 30 } }] } };
 
-    const result = optimizeInput(input, config);
+    const result = optimizeInput(input, { toon: true });
 
-    expect(result.optimized['data']).toBeDefined();
+    expect(result.optimized).toEqual({
+      data: 'users[1]{id,profile{name,age}}:\n  1,Alice,30',
+    });
     expect(result.metadata.keysOptimized).toEqual(['data']);
   });
 });
@@ -234,5 +206,19 @@ describe('validateOptimizerConfig', () => {
     expect(() => {
       validateOptimizerConfig(config as OptimizerConfig, 'component "a"');
     }).toThrow(message);
+  });
+});
+
+describe('validateOptimizerConfig errors', () => {
+  it('should keep the TOON error as the cause', () => {
+    try {
+      validateOptimizerConfig({ toon: { delimiter: ';' as never } }, 'component "a"');
+      expect.unreachable();
+    } catch (error) {
+      expect((error as Error).message).toMatch(
+        /^\[Promptype\] Invalid TOON options in optimizer of component "a"\.\n> /,
+      );
+      expect((error as Error).cause).toBeInstanceOf(Error);
+    }
   });
 });

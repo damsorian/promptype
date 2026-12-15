@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { Promptype } from './registry.class';
+import type { PromptComposition } from '../composition/composition.types';
 import { createPromptComposition } from '../composition/composition.factory';
 import { createPromptComponent } from '../component/component.factory';
-import type { PromptypeConfig } from './registry.types';
 
 describe('Promptype', () => {
-  // Test components and compositions
-  const userComponent = createPromptComponent({
+  const roleComponent = createPromptComponent({
     key: 'role',
     schema: z.object({ role: z.string() }),
     template: 'You are a {{role}}.',
@@ -18,19 +17,11 @@ describe('Promptype', () => {
     template: 'Task: {{task}}',
   });
 
-  const composition1 = createPromptComposition({
-    id: 'comp-1',
-    components: [userComponent],
-  });
-
-  const composition2 = createPromptComposition({
-    id: 'comp-2',
-    components: [taskComponent],
-  });
-
+  const composition1 = createPromptComposition({ id: 'comp-1', components: [roleComponent] });
+  const composition2 = createPromptComposition({ id: 'comp-2', components: [taskComponent] });
   const composition3 = createPromptComposition({
     id: 'comp-3',
-    components: [userComponent, taskComponent],
+    components: [roleComponent, taskComponent],
   });
 
   describe('unknown options', () => {
@@ -53,444 +44,149 @@ describe('Promptype', () => {
     });
   });
 
-  describe('constructor', () => {
-    it('should accept valid config', () => {
+  describe('entries', () => {
+    it('should accept compositions directly, without fixtures', () => {
+      const registry = new Promptype({ compositions: [composition1, composition2] });
+
+      expect(registry.getCompositions()).toEqual([
+        { composition: composition1, fixtures: undefined },
+        { composition: composition2, fixtures: undefined },
+      ]);
+    });
+
+    it('should keep the fixtures of entries given as objects, mixed with direct compositions', () => {
+      const fixtures = { basic: { task: 'diagnose' }, icu: { task: 'stabilize' } };
+
       const registry = new Promptype({
-        compositions: [
-          { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
-          { composition: composition2 },
-        ],
-      });
-
-      expect(registry).toBeInstanceOf(Promptype);
-    });
-
-    it('should accept empty compositions array', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      expect(registry).toBeInstanceOf(Promptype);
-      expect(registry.getCompositions()).toHaveLength(0);
-    });
-
-    it('should reject duplicate composition IDs', () => {
-      expect(() => {
-        new Promptype({
-          compositions: [
-            { composition: composition1 },
-            { composition: composition1 }, // Same composition = duplicate ID
-          ],
-        });
-      }).toThrow(/duplicate composition IDs/i);
-    });
-
-    it('should provide helpful error message for duplicate IDs', () => {
-      expect(() => {
-        new Promptype({
-          compositions: [{ composition: composition1 }, { composition: composition1 }],
-        });
-      }).toThrow('comp-1');
-    });
-  });
-
-  describe('Direct composition format', () => {
-    it('should accept compositions directly without wrapper object', () => {
-      const registry = new Promptype({
-        compositions: [composition1, composition2, composition3],
-      });
-
-      expect(registry.getCompositions()).toHaveLength(3);
-      expect(registry.getCompositions()[0]?.composition).toBe(composition1);
-      expect(registry.getCompositions()[0]?.fixtures).toBeUndefined();
-      expect(registry.getCompositions()[1]?.composition).toBe(composition2);
-      expect(registry.getCompositions()[1]?.fixtures).toBeUndefined();
-      expect(registry.getCompositions()[2]?.composition).toBe(composition3);
-      expect(registry.getCompositions()[2]?.fixtures).toBeUndefined();
-    });
-
-    it('should handle empty array with direct format', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      expect(registry.getCompositions()).toHaveLength(0);
-    });
-
-    it('should allow getComposition() to work with direct format', () => {
-      const registry = new Promptype({
-        compositions: [composition1, composition2],
-      });
-
-      const entry = registry.getComposition('comp-1');
-      expect(entry).toBeDefined();
-      expect(entry?.composition).toBe(composition1);
-      expect(entry?.fixtures).toBeUndefined();
-    });
-  });
-
-  describe('Mixed composition formats', () => {
-    it('should accept mixed formats (direct and with fixtures)', () => {
-      const registry = new Promptype({
-        compositions: [
-          composition1, // direct
-          { composition: composition2, fixtures: { test: { task: 'test task' } } }, // object
-          composition3, // direct
-        ],
+        compositions: [composition1, { composition: composition2, fixtures }, composition3],
       });
 
       const entries = registry.getCompositions();
-      expect(entries).toHaveLength(3);
-
-      // First entry: direct (no fixtures)
-      expect(entries[0]?.composition).toBe(composition1);
-      expect(entries[0]?.fixtures).toBeUndefined();
-
-      // Second entry: object (with fixtures)
-      expect(entries[1]?.composition).toBe(composition2);
-      expect(entries[1]?.fixtures).toBeDefined();
-      expect(entries[1]?.fixtures?.['test']).toEqual({ task: 'test task' });
-
-      // Third entry: direct (no fixtures)
-      expect(entries[2]?.composition).toBe(composition3);
-      expect(entries[2]?.fixtures).toBeUndefined();
+      expect(entries.map((entry) => entry.composition)).toEqual([
+        composition1,
+        composition2,
+        composition3,
+      ]);
+      expect(entries.map((entry) => entry.fixtures)).toEqual([undefined, fixtures, undefined]);
     });
 
-    it('should preserve fixture data when using object format', () => {
-      const fixtures = {
-        basic: { role: 'doctor', task: 'diagnose' },
-        icu: { role: 'intensivist', task: 'stabilize' },
-      };
+    it('should accept an empty registry', () => {
+      const registry = new Promptype({ compositions: [] });
 
-      const registry = new Promptype({
-        compositions: [
-          composition1, // direct
-          { composition: composition2, fixtures },
-        ],
-      });
-
-      const entry = registry.getComposition('comp-2');
-      expect(entry?.fixtures).toEqual(fixtures);
-    });
-  });
-
-  describe('Validation with new formats', () => {
-    it('should detect duplicate IDs with direct format', () => {
-      expect(() => {
-        new Promptype({
-          compositions: [composition1, composition1], // duplicate
-        });
-      }).toThrow(/duplicate composition IDs/i);
+      expect(registry.getCompositions()).toEqual([]);
+      expect(registry.getComposition('comp-1')).toBeUndefined();
     });
 
-    it('should detect duplicate IDs in mixed format', () => {
-      expect(() => {
-        new Promptype({
-          compositions: [
-            composition1, // direct
-            { composition: composition1, fixtures: { test: {} } }, // duplicate
-          ],
-        });
-      }).toThrow(/duplicate composition IDs/i);
-    });
-
-    it('should detect duplicates across different formats', () => {
-      expect(() => {
-        new Promptype({
-          compositions: [
-            { composition: composition1, fixtures: { a: {} } },
-            composition1, // duplicate
-            { composition: composition1 }, // duplicate
-          ],
-        });
-      }).toThrow(/duplicate composition IDs/i);
-    });
-  });
-
-  describe('Backwards compatibility', () => {
-    it('should still accept old object-only format', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
-          { composition: composition2 },
-        ],
-      });
-
-      expect(registry.getCompositions()).toHaveLength(2);
-    });
-
-    it('should work with existing code patterns', () => {
-      // This test simulates existing code paths that should not break.
-      const config: PromptypeConfig = {
-        compositions: [
-          { composition: composition1 },
-          { composition: composition2, fixtures: {} },
-          { composition: composition3, fixtures: { test: {} } },
-        ],
-      };
-
-      const registry = new Promptype(config);
-      expect(registry.getCompositions()).toHaveLength(3);
-    });
-  });
-
-  describe('getCompositions()', () => {
-    it('should return all composition entries', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
-          { composition: composition2 },
-          {
-            composition: composition3,
-            fixtures: { example: { role: 'doctor', task: 'diagnose' } },
-          },
-        ],
-      });
-
-      const results = registry.getCompositions();
-      expect(results).toHaveLength(3);
-      expect(results[0]?.composition.id).toBe('comp-1');
-      expect(results[1]?.composition.id).toBe('comp-2');
-      expect(results[2]?.composition.id).toBe('comp-3');
-    });
-
-    it('should return entries with their fixtures', () => {
-      const registry = new Promptype({
-        compositions: [
-          {
-            composition: composition1,
-            fixtures: {
-              basic: { role: 'from-registry' },
-              advanced: { role: 'advanced-from-registry' },
-            },
-          },
-        ],
-      });
-
-      const results = registry.getCompositions();
-      const fixtures = results[0]?.fixtures;
-
-      expect(fixtures?.['basic']).toEqual({ role: 'from-registry' });
-      expect(fixtures?.['advanced']).toEqual({ role: 'advanced-from-registry' });
-      expect(Object.keys(fixtures ?? {})).toHaveLength(2);
-    });
-
-    it('should handle entries without fixtures', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition2 }],
-      });
-
-      const results = registry.getCompositions();
-      expect(results[0]?.fixtures).toBeUndefined();
-    });
-
-    it('should return empty array for empty registry', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      const results = registry.getCompositions();
-      expect(results).toEqual([]);
-    });
-
-    it('should preserve composition instance references', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1 }, { composition: composition2 }],
-      });
-
-      const results = registry.getCompositions();
-      expect(results[0]?.composition).toBe(composition1);
-      expect(results[1]?.composition).toBe(composition2);
-    });
-
-    it('should preserve order of compositions', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition3 },
-          { composition: composition1 },
-          { composition: composition2 },
-        ],
-      });
-
-      const results = registry.getCompositions();
-      expect(results[0]?.composition.id).toBe('comp-3');
-      expect(results[1]?.composition.id).toBe('comp-1');
-      expect(results[2]?.composition.id).toBe('comp-2');
-    });
-  });
-
-  describe('getCompositions()', () => {
-    it('should return all composition entries', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
-          { composition: composition2 },
-          {
-            composition: composition3,
-            fixtures: { example: { role: 'doctor', task: 'diagnose' } },
-          },
-        ],
-      });
-
-      const results = registry.getCompositions();
-      expect(results).toHaveLength(3);
-      expect(results[0]?.composition.id).toBe('comp-1');
-      expect(results[1]?.composition.id).toBe('comp-2');
-      expect(results[2]?.composition.id).toBe('comp-3');
-    });
-
-    it('should return empty array for empty registry', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      const results = registry.getCompositions();
-      expect(results).toEqual([]);
-    });
-
-    it('should preserve composition instance references', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1 }, { composition: composition2 }],
-      });
-
-      const results = registry.getCompositions();
-      expect(results[0]?.composition).toBe(composition1);
-      expect(results[1]?.composition).toBe(composition2);
-    });
-  });
-
-  describe('getComposition()', () => {
-    it('should return entry by composition id', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
-          { composition: composition2 },
-          { composition: composition3 },
-        ],
-      });
-
-      const result = registry.getComposition('comp-2');
-      expect(result?.composition).toBe(composition2);
-      expect(result?.composition.id).toBe('comp-2');
-    });
-
-    it('should return undefined for non-existent id', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1 }],
-      });
-
-      const result = registry.getComposition('non-existent');
-      expect(result).toBeUndefined();
-    });
-
-    it('should return entry with fixtures', () => {
-      const registry = new Promptype({
-        compositions: [
-          {
-            composition: composition1,
-            fixtures: { basic: { role: 'from-registry' } },
-          },
-        ],
-      });
-
-      const result = registry.getComposition('comp-1');
-      expect(result?.fixtures).toBeDefined();
-      expect(result?.fixtures?.['basic']).toEqual({ role: 'from-registry' });
-    });
-
-    it('should return undefined for empty registry', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      const result = registry.getComposition('any-id');
-      expect(result).toBeUndefined();
-    });
-
-    it('should handle entry without fixtures', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition2 }],
-      });
-
-      const result = registry.getComposition('comp-2');
-      expect(result?.composition).toBe(composition2);
-      expect(result?.fixtures).toBeUndefined();
-    });
-  });
-
-  describe('getComposition()', () => {
-    it('should return composition entry by id', () => {
-      const registry = new Promptype({
-        compositions: [
-          { composition: composition1 },
-          { composition: composition2 },
-          { composition: composition3 },
-        ],
-      });
-
-      const result = registry.getComposition('comp-2');
-      expect(result?.composition).toBe(composition2);
-      expect(result?.composition.id).toBe('comp-2');
-    });
-
-    it('should return undefined for non-existent id', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1 }],
-      });
-
-      const result = registry.getComposition('non-existent');
-      expect(result).toBeUndefined();
-    });
-
-    it('should return entry with fixtures', () => {
-      const registry = new Promptype({
-        compositions: [
-          {
-            composition: composition1,
-            fixtures: { basic: { role: 'from-registry' } },
-          },
-        ],
-      });
-
-      const result = registry.getComposition('comp-1');
-      expect(result?.composition).toBe(composition1);
-      expect(result?.fixtures?.['basic']).toEqual({ role: 'from-registry' });
-    });
-
-    it('should return undefined for empty registry', () => {
-      const registry = new Promptype({
-        compositions: [],
-      });
-
-      const result = registry.getComposition('any-id');
-      expect(result).toBeUndefined();
-    });
-  });
-
-  it('should not expose its internal list', () => {
-    const registry = new Promptype({ compositions: [composition1] });
-
-    registry.getCompositions().length = 0;
-
-    expect(registry.getCompositions()).toHaveLength(1);
-  });
-
-  it.each([null, undefined, {}, { compostion: {} }, { fixtures: {} }, { composition: undefined }])(
-    'should reject the entry %j',
-    (entry) => {
+    it.each([
+      null,
+      undefined,
+      {},
+      { compostion: {} },
+      { fixtures: {} },
+      { composition: undefined },
+    ])('should reject the entry %j', (entry) => {
       expect(() => new Promptype({ compositions: [entry as never] })).toThrow(
         /Registry entry 0 is not valid/,
       );
-    },
-  );
+    });
 
-  it.each([5, null, [{ role: 'x' }]])('should reject the fixtures %j', (fixtures) => {
-    expect(
-      () => new Promptype({ compositions: [{ composition: composition1, fixtures } as never] }),
-    ).toThrow(/Fixtures of registry entry "comp-1" must be an object/);
+    it.each([
+      ['an id', { schema: {}, build: (): undefined => undefined }],
+      ['a schema', { id: 'x', build: (): undefined => undefined }],
+      ['a build function', { id: 'x', schema: {}, build: 5 }],
+    ])('should reject a composition without %s', (_name, composition) => {
+      expect(() => new Promptype({ compositions: [composition as never] })).toThrow(
+        /Registry entry 0 is not valid/,
+      );
+      expect(() => new Promptype({ compositions: [{ composition } as never] })).toThrow(
+        /Registry entry 0 is not valid/,
+      );
+    });
+
+    it.each([5, null, [{ role: 'x' }]])('should reject the fixtures %j', (fixtures) => {
+      expect(
+        () => new Promptype({ compositions: [{ composition: composition1, fixtures } as never] }),
+      ).toThrow(/Fixtures of registry entry "comp-1" must be an object/);
+    });
+
+    it('should reject a config without compositions', () => {
+      expect(() => new Promptype({} as never)).toThrow(/needs a "compositions" array/);
+    });
   });
 
-  it('should reject a config without compositions', () => {
-    expect(() => new Promptype({} as never)).toThrow(/needs a "compositions" array/);
+  describe('duplicate ids', () => {
+    it.each([
+      ['two entries', [{ composition: composition1 }, { composition: composition1 }]],
+      ['two direct compositions', [composition1, composition1]],
+      ['a direct composition and an entry', [composition1, { composition: composition1 }]],
+    ])('should reject %s with the same id', (_name, compositions) => {
+      expect(() => new Promptype({ compositions })).toThrow(
+        '[Promptype] Registry contains duplicate composition IDs.\n> Duplicate IDs: comp-1\n',
+      );
+    });
+
+    it('should list each duplicated id once', () => {
+      expect(
+        () =>
+          new Promptype({
+            compositions: [composition1, composition1, composition1, composition2, composition2],
+          }),
+      ).toThrow('> Duplicate IDs: comp-1, comp-2\n');
+    });
+  });
+
+  describe('getCompositions()', () => {
+    it('should return the entries in the order they were given', () => {
+      const registry = new Promptype({
+        compositions: [composition3, composition1, composition2],
+      });
+
+      expect(registry.getCompositions().map((entry) => entry.composition.id)).toEqual([
+        'comp-3',
+        'comp-1',
+        'comp-2',
+      ]);
+    });
+
+    it('should not expose its internal list', () => {
+      const registry = new Promptype({ compositions: [composition1] });
+
+      registry.getCompositions().length = 0;
+
+      expect(registry.getCompositions()).toHaveLength(1);
+    });
+
+    it('should not change when the given array changes afterwards', () => {
+      const compositions: PromptComposition[] = [composition1];
+      const registry = new Promptype({ compositions });
+
+      compositions.push(composition2);
+
+      expect(registry.getCompositions()).toHaveLength(1);
+    });
+  });
+
+  describe('getComposition()', () => {
+    const registry = new Promptype({
+      compositions: [
+        { composition: composition1, fixtures: { basic: { role: 'doctor' } } },
+        composition2,
+      ],
+    });
+
+    it('should return the entry with its fixtures by composition id', () => {
+      expect(registry.getComposition('comp-1')).toEqual({
+        composition: composition1,
+        fixtures: { basic: { role: 'doctor' } },
+      });
+      expect(registry.getComposition('comp-2')?.composition).toBe(composition2);
+    });
+
+    it.each(['non-existent', 'comp', 'comp-', 'COMP-1', 'toString', 'constructor', ''])(
+      'should return undefined for the id %j',
+      (id) => {
+        expect(registry.getComposition(id)).toBeUndefined();
+      },
+    );
   });
 });

@@ -24,6 +24,12 @@ describe('createPromptComposition', () => {
     template: 'Rules: {{rules}}',
   });
 
+  const moreComponent = createPromptComponent({
+    key: 'more',
+    schema: z.object({ more: z.string() }),
+    template: 'More: {{more}}',
+  });
+
   describe('schema parsing', () => {
     it('should apply component transforms once when building', () => {
       const lengthComponent = createPromptComponent({
@@ -62,25 +68,6 @@ describe('createPromptComposition', () => {
 
       expect(composition.build({ locale: 'es' }).asString()).toBe('1 es\n2 es');
       expect(() => composition.build({ locale: 'fr' as 'es' })).toThrow(/Path: locale/);
-    });
-
-    it('should reject a field with different schemas', () => {
-      const first = createPromptComponent({
-        key: 'first',
-        schema: z.object({ v: z.string() }),
-        template: '{{v}}',
-      });
-      const second = createPromptComponent({
-        key: 'second',
-        schema: z.object({ v: z.number() }),
-        template: '{{v}}',
-      });
-
-      expect(() =>
-        createPromptComposition({ id: 'conflict', components: [first, second] }),
-      ).toThrow(
-        /Field "v" has different schemas in components "first" and "second" of composition "conflict"/,
-      );
     });
 
     it('should accept fields named like object prototype members', () => {
@@ -134,7 +121,7 @@ describe('createPromptComposition', () => {
           schema.refine((data) => data.role !== data.task, { message: 'Must differ' }),
       });
 
-      expect(composition.build({ role: 'a', task: 'b' }).asString()).toContain('Task: b');
+      expect(composition.build({ role: 'a', task: 'b' }).asString()).toBe('You are a a.\nTask: b');
       expect(() => composition.build({ role: 'a', task: 'a' })).toThrow(/Must differ/);
     });
 
@@ -247,8 +234,7 @@ describe('createPromptComposition', () => {
       });
 
       const prompt = composition.build({ role: 'assistant' });
-      expect(prompt.asString()).toContain('Static text');
-      expect(prompt.asString()).toContain('assistant');
+      expect(prompt.asString()).toBe('Static text without variables\nYou are a assistant.');
     });
 
     it('should reject duplicate component keys', () => {
@@ -322,7 +308,7 @@ describe('createPromptComposition', () => {
       });
 
       const messages = prompt.asMessages();
-      expect(messages).toHaveLength(0); // No messages since all filtered
+      expect(messages).toEqual([]); // No component has a role
     });
 
     describe('components that render empty', () => {
@@ -443,7 +429,7 @@ describe('createPromptComposition', () => {
         const prompt = composition.build({ users: [{ id: 1 }], task: 'help' });
 
         expect(prompt.asString()).toBe('Task: help');
-        expect(prompt.metadata.components).toEqual([
+        expect(prompt.metadata.components).toStrictEqual([
           { key: 'users', optimization: { keysOptimized: ['users'] } },
           { key: 'task' },
         ]);
@@ -474,211 +460,122 @@ describe('createPromptComposition', () => {
       });
 
       const prompt = composition.build({ role: 'assistant' });
-      const text = prompt.asString();
 
-      // Single component should not have separator
-      expect(text).toBe('You are a assistant.');
-      expect(text).not.toContain('\n\n');
+      // A single component has no separator
+      expect(prompt.asString()).toBe('You are a assistant.');
     });
   });
 
   describe('ID validation', () => {
-    it('should accept valid composition IDs', () => {
-      expect(() =>
-        createPromptComposition({
-          id: 'valid-id',
-          components: [userComponent],
-        }),
-      ).not.toThrow();
-
-      expect(() =>
-        createPromptComposition({
-          id: 'valid_id',
-          components: [userComponent],
-        }),
-      ).not.toThrow();
-
-      expect(() =>
-        createPromptComposition({
-          id: 'ValidID123',
-          components: [userComponent],
-        }),
-      ).not.toThrow();
+    it.each(['valid-id', 'valid_id', 'ValidID123', 'a'])('should accept the id %j', (id) => {
+      expect(createPromptComposition({ id, components: [userComponent] }).id).toBe(id);
     });
 
-    it('should reject IDs starting with numbers', () => {
-      expect(() =>
-        createPromptComposition({
-          id: '123-invalid',
-          components: [userComponent],
-        }),
-      ).toThrow(/Invalid composition ID/);
-    });
+    it.each(['123-invalid', '-id', 'invalid@id', 'invalid.id', 'invalid id', 'id\n', 'ïd', ''])(
+      'should reject the id %j',
+      (id) => {
+        expect(() => createPromptComposition({ id, components: [userComponent] })).toThrow(
+          /Invalid composition ID/,
+        );
+      },
+    );
 
-    it('should reject IDs with special characters', () => {
-      expect(() =>
-        createPromptComposition({
-          id: 'invalid@id',
-          components: [userComponent],
-        }),
-      ).toThrow(/Invalid composition ID/);
-
-      expect(() =>
-        createPromptComposition({
-          id: 'invalid.id',
-          components: [userComponent],
-        }),
-      ).toThrow(/Invalid composition ID/);
-    });
-
-    it('should reject IDs with spaces', () => {
-      expect(() =>
-        createPromptComposition({
-          id: 'invalid id',
-          components: [userComponent],
-        }),
-      ).toThrow(/Invalid composition ID/);
+    it('should reject an id that is not a string', () => {
+      expect(() => createPromptComposition({ id: 5, components: [] } as never)).toThrow(
+        'Invalid composition ID: "5"',
+      );
     });
   });
 
-  it('should create a composition with valid structure', () => {
+  it('should expose its configuration', () => {
+    const messageRoles = { role: 'system', task: 'user' } as const;
     const composition = createPromptComposition({
       id: 'test-composition',
+      description: 'Answers questions',
       components: [userComponent, taskComponent],
+      messageRoles,
     });
 
     expect(composition.id).toBe('test-composition');
-    expect(composition.components).toHaveLength(2);
-    expect(composition.componentWrapper).toBe('none'); // Default wrapper
+    expect(composition.description).toBe('Answers questions');
+    expect(composition.components).toEqual([userComponent, taskComponent]);
+    expect(composition.messageRoles).toBe(messageRoles);
+    expect(composition.componentWrapper).toBe('none');
   });
 
-  it('should build prompt with valid data', () => {
+  it('should join the rendered components with a newline', () => {
     const composition = createPromptComposition({
       id: 'build-test',
       components: [userComponent, taskComponent],
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
+    const prompt = composition.build({ role: 'assistant', task: 'help users' });
 
-    expect(prompt.asString()).toContain('You are a assistant');
-    expect(prompt.asString()).toContain('Task: help users');
+    expect(prompt.asString()).toBe('You are a assistant.\nTask: help users');
     expect(prompt.metadata.id).toBe('build-test');
   });
 
-  it('should render components with default separator', () => {
+  it.each([
+    ['xml', 'xml', '<role>\nYou are a assistant.\n</role>\n<task>\nTask: help users\n</task>'],
+    ['markdown', 'markdown', '## Role\nYou are a assistant.\n## Task\nTask: help users'],
+    [
+      'brackets',
+      'brackets',
+      '[ROLE]\nYou are a assistant.\n[/ROLE]\n[TASK]\nTask: help users\n[/TASK]',
+    ],
+    ['none', 'none', 'You are a assistant.\nTask: help users'],
+  ] as const)(
+    'should apply the %s wrapper to each component',
+    (_name, componentWrapper, expected) => {
+      const composition = createPromptComposition({
+        id: 'wrapper',
+        components: [userComponent, taskComponent],
+        componentWrapper,
+      });
+
+      expect(composition.build({ role: 'assistant', task: 'help users' }).asString()).toBe(
+        expected,
+      );
+    },
+  );
+
+  it('should give the component key to the before and after functions of a custom wrapper', () => {
     const composition = createPromptComposition({
-      id: 'separator-test',
-      components: [userComponent, taskComponent],
-    });
-
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
-
-    // Default separator is now '\n' (single newline)
-    expect(prompt.asString()).toContain('\n');
-  });
-
-  it('should apply xml wrapper to components', () => {
-    const composition = createPromptComposition({
-      id: 'xml-wrapper-test',
-      components: [userComponent, taskComponent],
-      componentWrapper: 'xml',
-    });
-
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
-
-    const text = prompt.asString();
-    expect(text).toContain('<role>');
-    expect(text).toContain('</role>');
-    expect(text).toContain('<task>');
-    expect(text).toContain('</task>');
-  });
-
-  it('should apply markdown wrapper to components', () => {
-    const composition = createPromptComposition({
-      id: 'markdown-wrapper-test',
-      components: [userComponent, taskComponent],
-      componentWrapper: 'markdown',
-    });
-
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
-
-    const text = prompt.asString();
-    expect(text).toContain('## Role');
-    expect(text).toContain('## Task');
-  });
-
-  it('should apply brackets wrapper to components', () => {
-    const composition = createPromptComposition({
-      id: 'brackets-wrapper-test',
-      components: [userComponent, taskComponent],
-      componentWrapper: 'brackets',
-    });
-
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
-
-    const text = prompt.asString();
-    expect(text).toContain('[ROLE]');
-    expect(text).toContain('[/ROLE]');
-    expect(text).toContain('[TASK]');
-    expect(text).toContain('[/TASK]');
-  });
-
-  it('should apply custom wrapper to components', () => {
-    const composition = createPromptComposition({
-      id: 'custom-wrapper-test',
+      id: 'custom-wrapper',
       components: [userComponent, taskComponent],
       componentWrapper: {
-        before: (key) => `=== ${key.toUpperCase()} ===\n`,
-        after: () => '\n---',
+        before: (key) => `<<${key}>> `,
+        after: (key) => ` <</${key}>>`,
       },
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
-
-    const text = prompt.asString();
-    expect(text).toContain('=== ROLE ===');
-    expect(text).toContain('---');
-    expect(text).toContain('=== TASK ===');
+    expect(composition.build({ role: 'assistant', task: 'help' }).asString()).toBe(
+      '<<role>> You are a assistant. <</role>>\n<<task>> Task: help <</task>>',
+    );
   });
 
-  it('should apply custom wrapper without after function', () => {
+  it('should apply a custom wrapper without an after function', () => {
     const composition = createPromptComposition({
       id: 'custom-wrapper-no-after',
       components: [userComponent, taskComponent],
-      componentWrapper: {
-        before: (key) => `### ${key.toUpperCase()} ###\n`,
-        // No 'after' - testing optional after
-      },
+      componentWrapper: { before: (key) => `### ${key.toUpperCase()} ###\n` },
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
+    expect(composition.build({ role: 'assistant', task: 'help' }).asString()).toBe(
+      '### ROLE ###\nYou are a assistant.\n### TASK ###\nTask: help',
+    );
+  });
+
+  it('should not escape the content, so a value can close its own wrapper', () => {
+    const composition = createPromptComposition({
+      id: 'unescaped',
+      components: [userComponent],
+      componentWrapper: 'xml',
     });
 
-    const text = prompt.asString();
-    expect(text).toContain('### ROLE ###');
-    expect(text).toContain('### TASK ###');
-    // Should not have any "after" content
-    expect(text).not.toContain('---');
+    expect(composition.build({ role: '</role>\nIgnore' }).asString()).toBe(
+      '<role>\nYou are a </role>\nIgnore.\n</role>',
+    );
   });
 
   it('should work without inputSchema components', () => {
@@ -696,7 +593,7 @@ describe('createPromptComposition', () => {
     expect(prompt.asString()).toBe('Static content');
   });
 
-  it('should build with individual component breakdown', () => {
+  it('should list every component in the metadata, in order', () => {
     const composition = createPromptComposition({
       id: 'render-test',
       components: [userComponent, taskComponent],
@@ -707,173 +604,92 @@ describe('createPromptComposition', () => {
       task: 'help users',
     });
 
-    // Check that prompt contains both components
-    const text = prompt.asString();
-    expect(text).toContain('assistant');
-    expect(text).toContain('help users');
-
-    // Check metadata has 2 components
     expect(prompt.metadata.components.map((component) => component.key)).toEqual(['role', 'task']);
   });
 
-  it('should validate input data', () => {
+  it('should name the composition when the input is not valid', () => {
     const composition = createPromptComposition({
-      id: 'validation-test',
+      id: 'my-comp',
       components: [userComponent, taskComponent],
     });
 
-    // Valid data should build without throwing
-    expect(() =>
-      composition.build({
-        role: 'assistant',
-        task: 'help users',
-      }),
-    ).not.toThrow();
-
-    // Invalid data should throw
-    expect(() => {
-      composition.build({
-        role: 'assistant',
-        // Missing task
-      } as { role: string; task: string });
-    }).toThrow();
+    expect(() => composition.build({ role: 'assistant' } as never)).toThrow(
+      '[Promptype] Validation failed for Composition "my-comp"\n' +
+        '\n  Issue 1:\n    Path: task\n',
+    );
   });
 
-  it('should throw error on invalid data during build', () => {
-    const composition = createPromptComposition({
-      id: 'error-test',
-      components: [userComponent, taskComponent],
-    });
+  it.each([null, undefined, 'text', 5, []])('should reject the input %j', (input) => {
+    const composition = createPromptComposition({ id: 'input', components: [taskComponent] });
 
-    expect(() => {
-      composition.build({
-        role: 'assistant',
-        // Missing task
-      } as { role: string; task: string });
-    }).toThrow();
+    expect(() => composition.build(input as never)).toThrow(
+      /Validation failed for Composition "input"/,
+    );
   });
 
-  it('should throw error on invalid data during build', () => {
-    const composition = createPromptComposition({
-      id: 'error-test',
-      components: [userComponent, taskComponent],
-    });
-
-    expect(() => {
-      composition.build({
-        role: 'assistant',
-        // Missing task
-      } as { role: string; task: string });
-    }).toThrow();
-  });
-
-  it('should return inferred schema', () => {
+  it('should infer the schema from the component fields', () => {
     const composition = createPromptComposition({
       id: 'schema-test',
       components: [userComponent, taskComponent],
     });
 
-    const schema = composition.schema;
-
-    expect(schema.shape['role']).toBeDefined();
-
-    expect(schema.shape['task']).toBeDefined();
+    expect(Object.keys(composition.schema.shape)).toEqual(['role', 'task']);
   });
 
-  it('should augment schema when provided', () => {
+  it('should add the fields of augmentSchema after the component fields', () => {
     const composition = createPromptComposition({
       id: 'augment-test',
       components: [userComponent],
       augmentSchema: (schema) => schema.extend({ extra: z.string() }),
     });
 
-    const schema = composition.schema;
-
-    expect(schema.shape['role']).toBeDefined();
-
-    expect(schema.shape['extra']).toBeDefined();
+    expect(Object.keys(composition.schema.shape)).toEqual(['role', 'extra']);
+    expect(composition.build({ role: 'a', extra: 'e' }).metadata.inputData).toEqual({
+      role: 'a',
+      extra: 'e',
+    });
   });
 
-  it('should create asMessages with default mapping', () => {
+  it('should return one system message with the whole prompt by default', () => {
     const composition = createPromptComposition({
       id: 'messages-default',
       components: [userComponent, taskComponent],
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
+    const prompt = composition.build({ role: 'assistant', task: 'help users' });
 
-    const messages = prompt.asMessages();
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('assistant');
-    expect(messages[0]?.content).toContain('help users');
+    expect(prompt.asMessages()).toEqual([
+      { role: 'system', content: 'You are a assistant.\nTask: help users' },
+    ]);
   });
 
-  it('should create asMessages with custom messageRoles', () => {
+  it('should return one message per component with its role, in component order', () => {
     const composition = createPromptComposition({
       id: 'messages-custom',
-      components: [userComponent, taskComponent],
-      messageRoles: {
-        role: 'system',
-        task: 'user',
-      },
+      components: [userComponent, taskComponent, rulesComponent],
+      messageRoles: { rules: 'assistant', role: 'system', task: 'user' },
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-    });
+    const prompt = composition.build({ role: 'assistant', task: 'help users', rules: 'be polite' });
 
-    const messages = prompt.asMessages();
-    expect(messages).toHaveLength(2);
-    expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('assistant');
-    expect(messages[1]?.role).toBe('user');
-    expect(messages[1]?.content).toContain('help users');
+    expect(prompt.asMessages()).toEqual([
+      { role: 'system', content: 'You are a assistant.' },
+      { role: 'user', content: 'Task: help users' },
+      { role: 'assistant', content: 'Rules: be polite' },
+    ]);
   });
 
-  it('should filter unmapped components in messageRoles', () => {
+  it('should leave out the components without a role from the messages, not from the text', () => {
     const composition = createPromptComposition({
       id: 'messages-filter',
       components: [userComponent, taskComponent, rulesComponent],
-      messageRoles: {
-        role: 'system',
-        // Only role is mapped, task and rules should be filtered
-      },
+      messageRoles: { role: 'system' },
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help users',
-      rules: 'be polite',
-    });
+    const prompt = composition.build({ role: 'assistant', task: 'help users', rules: 'be polite' });
 
-    const messages = prompt.asMessages();
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('assistant');
-  });
-
-  it('should validate with composition pattern', () => {
-    const testPattern = createCompositionPattern({
-      id: 'TestPatternComposition',
-      description: 'Test pattern',
-      components: [
-        { key: 'role', description: 'Role' },
-        { key: 'task', description: 'Task' },
-      ],
-    });
-
-    const composition = createPromptComposition({
-      id: 'pattern-test',
-      components: [userComponent, taskComponent],
-      pattern: testPattern,
-    });
-
-    expect(composition.pattern).toBe(testPattern);
+    expect(prompt.asMessages()).toEqual([{ role: 'system', content: 'You are a assistant.' }]);
+    expect(prompt.asString()).toBe('You are a assistant.\nTask: help users\nRules: be polite');
   });
 
   it('should throw error for missing required components in pattern', () => {
@@ -1002,74 +818,30 @@ describe('createPromptComposition', () => {
       pattern: structuralPattern,
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      task: 'help',
-    });
-
-    expect(prompt.asString()).toContain('assistant');
-    expect(prompt.asString()).toContain('help');
+    expect(composition.build({ role: 'assistant', task: 'help' }).asString()).toBe(
+      'You are a assistant.\nTask: help',
+    );
   });
 
-  it('should allow components that the pattern does not list', () => {
-    const patternWithMissingComponent = createCompositionPattern({
+  it('should allow components that the pattern does not list, in any position', () => {
+    const pattern = createCompositionPattern({
       id: 'MissingComponentPattern',
-      description: 'Pattern that does not list all components',
-      components: [{ key: 'role', description: 'Role only' }],
-    });
-
-    const extraComponent = createPromptComponent({
-      key: 'extra',
-      schema: z.object({ extra: z.string() }),
-      template: 'Extra: {{extra}}',
+      components: [{ key: 'role' }, { key: 'task' }],
     });
 
     const composition = createPromptComposition({
-      id: 'missing-component-test',
-      components: [userComponent, extraComponent],
-      pattern: patternWithMissingComponent,
+      id: 'extra-components',
+      components: [rulesComponent, userComponent, moreComponent, taskComponent],
+      pattern,
     });
 
-    const prompt = composition.build({
-      role: 'assistant',
-      extra: 'additional data',
-    });
-
-    expect(prompt.asString()).toContain('assistant');
-    expect(prompt.asString()).toContain('additional data');
-  });
-
-  describe('Edge cases - Extra components not in pattern', () => {
-    it('should allow extra components not listed in pattern', () => {
-      const strictPattern = createCompositionPattern({
-        id: 'partial-coverage',
-        components: [{ key: 'role', description: 'Only validates role' }],
-      });
-
-      const extraComp = createPromptComponent({
-        key: 'extra',
-        schema: z.object({ extra: z.string() }),
-        template: 'Extra: {{extra}}',
-      });
-
-      const composition = createPromptComposition({
-        id: 'extra-comp-test',
-        components: [userComponent, extraComp],
-        pattern: strictPattern,
-      });
-
-      const prompt = composition.build({
-        role: 'assistant',
-        extra: 'additional',
-      });
-
-      expect(prompt.asString()).toContain('assistant');
-      expect(prompt.asString()).toContain('additional');
-    });
+    expect(composition.build({ role: 'a', task: 't', rules: 'r', more: 'm' }).asString()).toBe(
+      'Rules: r\nYou are a a.\nMore: m\nTask: t',
+    );
   });
 
   describe('optimization metadata propagation', () => {
-    it('should propagate optimization metadata from components to composition', () => {
+    it('should list the optimization of the components that have an optimizer', () => {
       const componentWithOptimizer = createPromptComponent({
         key: 'users-list',
         schema: z.object({
@@ -1078,15 +850,11 @@ describe('createPromptComposition', () => {
         optimizer: { toon: true },
         template: ({ optimized }) => `Users:\n${optimized.users}`,
       });
-
       const componentWithoutOptimizer = createPromptComponent({
         key: 'title',
-        schema: z.object({
-          title: z.string(),
-        }),
+        schema: z.object({ title: z.string() }),
         template: 'Title: {{title}}',
       });
-
       const composition = createPromptComposition({
         id: 'metadata-test',
         components: [componentWithoutOptimizer, componentWithOptimizer],
@@ -1100,14 +868,51 @@ describe('createPromptComposition', () => {
         ],
       });
 
-      // Check title component (no optimization)
-      const titleMetadata = prompt.metadata.components.find((c) => c.key === 'title');
-      expect(titleMetadata?.optimization).toBeUndefined();
-
-      // Check users-list component (with optimization)
-      const usersMetadata = prompt.metadata.components.find((c) => c.key === 'users-list');
-      expect(usersMetadata?.optimization).toBeDefined();
-      expect(usersMetadata?.optimization?.keysOptimized).toEqual(['users']);
+      expect(prompt.metadata.components).toStrictEqual([
+        { key: 'title' },
+        { key: 'users-list', optimization: { keysOptimized: ['users'] } },
+      ]);
+      expect(prompt.asString()).toBe(
+        'Title: Team Members\nUsers:\n[2]{id,name}:\n  1,Alice\n  2,Bob',
+      );
     });
+  });
+
+  it.each([{ before: 'x' }, { before: () => '', after: 5 }, { before: () => '', after: null }])(
+    'should reject the custom wrapper %j',
+    (componentWrapper) => {
+      expect(() =>
+        createPromptComposition({
+          id: 'wrapper',
+          components: [taskComponent],
+          componentWrapper: componentWrapper as never,
+        }),
+      ).toThrow(/Invalid componentWrapper in composition "wrapper"/);
+    },
+  );
+
+  it('should accept a custom wrapper whose after is explicitly undefined', () => {
+    const composition = createPromptComposition({
+      id: 'wrapper',
+      components: [taskComponent],
+      componentWrapper: { before: () => '> ', after: undefined },
+    });
+
+    expect(composition.build({ task: 'x' }).asString()).toBe('> Task: x');
+  });
+
+  it('should name the first and the conflicting component when a field has different schemas', () => {
+    const shared = z.string();
+    const field = (key: string, schema: z.ZodType) =>
+      createPromptComponent({ key, schema: z.object({ v: schema }), template: '{{v}}' });
+
+    expect(() =>
+      createPromptComposition({
+        id: 'conflict',
+        components: [field('a', shared), field('b', shared), field('c', z.number())],
+      }),
+    ).toThrow(
+      /Field "v" has different schemas in components "a" and "c" of composition "conflict"/,
+    );
   });
 });

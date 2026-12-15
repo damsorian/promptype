@@ -1,222 +1,129 @@
 import { assertKnownOptions, formatValidationError } from './index';
 import { z } from 'zod';
 
+function failureOf(schema: z.ZodType, input: unknown): z.ZodError {
+  const result = schema.safeParse(input);
+  if (result.success) {
+    expect.unreachable('Expected validation to fail');
+  }
+  return result.error;
+}
+
+function format(schema: z.ZodType, input: unknown, contextLabel?: string): string {
+  return formatValidationError(failureOf(schema, input), contextLabel);
+}
+
 describe('formatValidationError', () => {
-  it('should format simple validation error with suggestions', () => {
-    const schema = z.object({
-      name: z.string(),
-      age: z.number(),
-    });
+  it('should number the issues and show the path, problem and code of each one', () => {
+    const schema = z.object({ name: z.string(), user: z.object({ age: z.number() }) });
 
-    const result = schema.safeParse({ name: 123, age: 'invalid' });
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('name');
-      expect(formatted).toContain('age');
-      expect(formatted).toContain('expected string, received number');
-      expect(formatted).toContain('expected number, received string');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
+    expect(format(schema, { name: 123, user: { age: 'x' } })).toBe(
+      '[Promptype] Validation failed\n' +
+        '\n  Issue 1:\n    Path: name\n    Problem: Invalid input: expected string, received number\n    Code: invalid_type\n' +
+        '\n  Issue 2:\n    Path: user.age\n    Problem: Invalid input: expected number, received string\n    Code: invalid_type',
+    );
   });
 
-  it('should handle missing required fields', () => {
-    const schema = z.object({
-      required: z.string(),
-    });
-
-    const result = schema.safeParse({});
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('required');
-      expect(formatted).toContain('expected string, received undefined');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
+  it('should name the context after the header', () => {
+    expect(format(z.string(), 1, 'Component "role"')).toMatch(
+      /^\[Promptype\] Validation failed for Component "role"\n/,
+    );
   });
 
-  it('should suggest valid keys when using strict schema', () => {
-    const schema = z
-      .object({
-        validKey: z.string(),
-      })
-      .strict();
-
-    const result = schema.safeParse({ validKey: 'test', invalidKey: 'oops' });
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Unrecognized key');
-      expect(formatted).toContain('validKey');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
+  it('should show <root> when the issue has no path', () => {
+    expect(format(z.number(), 'x')).toContain('Path: <root>');
   });
 
-  it('should handle too_small validation error', () => {
-    const schema = z.string().min(10);
-    const result = schema.safeParse('short');
+  it.each([
+    [
+      'a missing field',
+      z.object({ required: z.string() }),
+      {},
+      'invalid_type',
+      'received undefined',
+    ],
+    ['a short string', z.string().min(10), 'short', 'too_small', 'Too small'],
+    ['a long string', z.string().max(5), 'very long string', 'too_big', 'Too big'],
+    ['a bad format', z.string().email(), 'not-an-email', 'invalid_format', 'email'],
+    ['a refinement', z.string().refine(() => false, 'Custom error'), 'x', 'custom', 'Custom error'],
+    ['a literal', z.literal('a'), 'b', 'invalid_value', 'expected "a"'],
+    [
+      'an unrecognized key',
+      z.strictObject({ validKey: z.string() }),
+      { validKey: 'x', extraKey: 1 },
+      'unrecognized_keys',
+      'Unrecognized key: "extraKey"',
+    ],
+  ])('should report %s with its Zod code and message', (_name, schema, input, code, problem) => {
+    const formatted = format(schema, input);
 
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Too small');
-      expect(formatted).toContain('Code: too_small');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
+    expect(formatted).toContain(`Code: ${code}`);
+    expect(formatted).toContain(problem);
   });
 
-  it('should handle too_big validation error', () => {
-    const schema = z.string().max(5);
-    const result = schema.safeParse('very long string');
+  it('should format symbol keys in the path', () => {
+    const formatted = format(z.record(z.symbol(), z.string()), { [Symbol('id')]: 1 });
 
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Too big');
-      expect(formatted).toContain('Code: too_big');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
+    expect(formatted).toContain('Path: Symbol(id)');
   });
 
-  it('should handle invalid_format validation error', () => {
-    const schema = z.string().email();
-    const result = schema.safeParse('not-an-email');
+  describe('text from the input', () => {
+    it('should make control and invisible characters of input keys visible', () => {
+      const formatted = format(z.strictObject({}), {
+        'x\n[Promptype] fake\u001b[31m\u009b\u007f‮': 1,
+      });
 
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('email');
-      expect(formatted).toContain('Code: invalid_format');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should handle custom validation error', () => {
-    const schema = z.string().refine(() => false, { message: 'Custom error' });
-    const result = schema.safeParse('test');
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Custom error');
-      expect(formatted).toContain('Code: custom');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should handle unknown validation error codes', () => {
-    const schema = z.string();
-    const result = schema.safeParse(123);
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toBeDefined();
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should handle validation errors with unknown issue codes gracefully', () => {
-    // Create a schema that will produce an error
-    const schema = z.object({
-      field: z.string(),
-    });
-    const result = schema.safeParse({ field: 123 });
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      // Should still format even if some suggestion returns null
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('field');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should handle errors without suggestions', () => {
-    // Create an error with a code that returns null from _getSuggestion
-    const schema = z.string().refine((val) => val === 'specific', {
-      message: 'Must be exactly "specific"',
-    });
-    const result = schema.safeParse('wrong');
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Must be exactly "specific"');
-      // Should not crash when suggestion is null
-      expect(formatted).toBeDefined();
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should handle unrecognized_keys validation error', () => {
-    const schema = z.object({ validKey: z.string() }).strict();
-    const result = schema.safeParse({ validKey: 'test', extraKey: 'value' });
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('extraKey');
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  it('should provide generic suggestion for unknown error codes', () => {
-    // Use z.literal() with wrong value
-    const schema = z.literal('expected-value');
-    const result = schema.safeParse('wrong-value');
-
-    if (!result.success) {
-      const formatted = formatValidationError(result.error);
-      expect(formatted).toContain('Validation failed');
-      expect(formatted).toContain('Invalid input');
-      expect(formatted).toBeDefined();
-    } else {
-      expect.unreachable('Expected validation to fail');
-    }
-  });
-
-  describe('edge cases', () => {
-    it('should format error with contextLabel', () => {
-      const schema = z.string();
-      const result = schema.safeParse(123);
-
-      if (!result.success) {
-        const formatted = formatValidationError(result.error, 'userInput');
-        expect(formatted).toContain('[Promptype] Validation failed for userInput');
-        expect(formatted).toContain('string');
-        expect(formatted).toContain('number');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
-    });
-
-    it('should make control characters of input keys visible', () => {
-      const result = z
-        .strictObject({})
-        .safeParse({ 'x\n[Promptype] fake\u001b[31m\u009b\u007f\u202e': 1 });
-
-      const formatted = formatValidationError(result.error as z.ZodError);
-      expect(formatted).not.toMatch(/[\u001b\u009b\u007f\u202e]/);
+      expect(formatted).not.toMatch(/[\u001b\u009b\u007f‮]/);
       expect(formatted).not.toContain('\n[Promptype] fake');
       expect(formatted).toContain('x\\u{a}[Promptype] fake\\u{1b}[31m\\u{9b}\\u{7f}\\u{202e}');
+    });
+
+    it('should escape line and paragraph separators', () => {
+      const formatted = format(
+        z.string().refine(() => false, 'a b c'),
+        'x',
+      );
+
+      expect(formatted).toContain('Problem: a\\u{2028}b\\u{2029}c\n');
+    });
+
+    it('should escape the characters of nested paths', () => {
+      expect(format(z.object({ 'a\nb': z.string() }), { 'a\nb': 1 })).toContain('Path: a\\u{a}b\n');
+    });
+
+    it('should escape the problems listed for each union option', () => {
+      const schema = z.union([
+        z.object({ a: z.string({ error: 'x\u001b' }) }),
+        z.object({ b: z.string() }),
+      ]);
+
+      expect(format(schema, { a: 1 })).toContain('Option 1: a: x\\u{1b}');
+    });
+
+    it.each([
+      [500, false],
+      [501, true],
+    ])('should cut a text of %i characters (cut: %s)', (length, cut) => {
+      const formatted = format(
+        z.string().refine(() => false, 'x'.repeat(length)),
+        'a',
+      );
+
+      expect(formatted).toContain(
+        cut ? `Problem: ${'x'.repeat(500)}…\n` : `Problem: ${'x'.repeat(500)}\n`,
+      );
+    });
+  });
+
+  describe('size limits', () => {
+    const fields = (count: number): z.ZodObject =>
+      z.object(Object.fromEntries(Array.from({ length: count }, (_, i) => [`f${i}`, z.string()])));
+
+    it('should show 20 issues without a summary line', () => {
+      const formatted = format(fields(20), {});
+
+      expect(formatted).toContain('Issue 20:');
+      expect(formatted).not.toContain('more issues');
     });
 
     it('should not split a character when it shortens a key, and show unpaired halves', () => {
@@ -229,148 +136,48 @@ describe('formatValidationError', () => {
       expect(formatValidationError(halfKey.error as z.ZodError)).toContain('a\\u{d83d}');
     });
 
-    it('should list the problems of each union option', () => {
-      const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.number() })]);
-      const result = schema.safeParse({ a: 1 });
+    it('should hide the issues after the 20th and count them', () => {
+      const formatted = format(fields(21), {});
 
-      const formatted = formatValidationError(result.error as z.ZodError);
-      expect(formatted).toMatch(/Option 1: a: .*expected string/);
-      expect(formatted).toMatch(/Option 2: b: .*expected number/);
+      expect(formatted).not.toContain('Issue 21:');
+      expect(formatted.endsWith('\n  … and 1 more issues')).toBe(true);
     });
 
-    it('should limit the size of the message', () => {
+    it('should keep the message small for huge inputs', () => {
       const option = z.strictObject({ a: z.string(), b: z.string() });
       const schema = z.array(z.union(Array.from({ length: 30 }, () => option)));
       const item = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`key${i}`, 1]));
-      const result = schema.safeParse(Array.from({ length: 100 }, () => item));
 
-      const formatted = formatValidationError(result.error as z.ZodError);
+      const formatted = format(
+        schema,
+        Array.from({ length: 100 }, () => item),
+      );
+
       expect(formatted).toContain('… and 80 more issues');
       expect(formatted.length).toBeLessThan(150_000);
     });
 
-    it('should format symbol keys in the path', () => {
-      const result = z.record(z.symbol(), z.string()).safeParse({ [Symbol('id')]: 1 });
+    it('should list the problems of each union option', () => {
+      const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.number() })]);
 
-      expect(formatValidationError(result.error as z.ZodError)).toContain('Symbol(id)');
+      const formatted = format(schema, { a: 1 });
+
+      expect(formatted).toMatch(/Option 1: a: .*expected string/);
+      expect(formatted).toMatch(/Option 2: b: .*expected number/);
     });
 
-    it('should handle root-level errors with <root> path', () => {
-      // Schema validation at root level (no nested path)
-      const schema = z.number();
-      const result = schema.safeParse('not a number');
+    it('should list at most 10 union options and 5 problems per option', () => {
+      const option = z.object(
+        Object.fromEntries('abcdefg'.split('').map((key) => [key, z.string()])),
+      );
+      const schema = z.union(Array.from({ length: 12 }, () => option));
 
-      if (!result.success) {
-        const formatted = formatValidationError(result.error);
-        expect(formatted).toContain('Path: <root>');
-        expect(formatted).toContain('number');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
-    });
+      const lines = format(schema, {}).split('\n');
 
-    it('should handle multiple issues in single error', () => {
-      const schema = z.object({
-        name: z.string(),
-        age: z.number(),
-        email: z.string().email(),
-      });
-      const result = schema.safeParse({
-        name: 123,
-        age: 'invalid',
-        email: 'bad',
-      });
-
-      if (!result.success) {
-        const formatted = formatValidationError(result.error);
-        expect(formatted).toContain('Issue 1:');
-        expect(formatted).toContain('Issue 2:');
-        expect(formatted).toContain('Issue 3:');
-        expect(formatted).toContain('name');
-        expect(formatted).toContain('age');
-        expect(formatted).toContain('email');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
-    });
-
-    it('should handle contextLabel with root-level error', () => {
-      const schema = z.string();
-      const result = schema.safeParse(null);
-
-      if (!result.success) {
-        const formatted = formatValidationError(result.error, 'config:apiKey');
-        expect(formatted).toContain('[Promptype] Validation failed for config:apiKey');
-        expect(formatted).toContain('Path: <root>');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
-    });
-
-    it('should handle deeply nested paths', () => {
-      const schema = z.object({
-        user: z.object({
-          profile: z.object({
-            settings: z.object({
-              theme: z.string(),
-            }),
-          }),
-        }),
-      });
-      const result = schema.safeParse({
-        user: { profile: { settings: { theme: 123 } } },
-      });
-
-      if (!result.success) {
-        const formatted = formatValidationError(result.error);
-        expect(formatted).toContain('Path: user.profile.settings.theme');
-        expect(formatted).toContain('string');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
-    });
-
-    it('should handle many issues with correct numbering', () => {
-      // Create schema with 12 fields to test double-digit issue numbers
-      const schema = z.object({
-        f1: z.string(),
-        f2: z.string(),
-        f3: z.string(),
-        f4: z.string(),
-        f5: z.string(),
-        f6: z.string(),
-        f7: z.string(),
-        f8: z.string(),
-        f9: z.string(),
-        f10: z.string(),
-        f11: z.string(),
-        f12: z.string(),
-      });
-      const result = schema.safeParse({
-        f1: 1,
-        f2: 2,
-        f3: 3,
-        f4: 4,
-        f5: 5,
-        f6: 6,
-        f7: 7,
-        f8: 8,
-        f9: 9,
-        f10: 10,
-        f11: 11,
-        f12: 12,
-      });
-
-      if (!result.success) {
-        const formatted = formatValidationError(result.error);
-        expect(formatted).toContain('Issue 1:');
-        expect(formatted).toContain('Issue 9:');
-        expect(formatted).toContain('Issue 10:');
-        expect(formatted).toContain('Issue 11:');
-        expect(formatted).toContain('Issue 12:');
-      } else {
-        expect.unreachable('Expected validation to fail');
-      }
+      expect(lines.some((line) => line.includes('Option 10:'))).toBe(true);
+      expect(lines.some((line) => line.includes('Option 11:'))).toBe(false);
+      const firstOption = lines.find((line) => line.includes('Option 1:'));
+      expect(firstOption?.split('; ')).toHaveLength(5);
     });
   });
 });
@@ -392,9 +199,12 @@ describe('assertKnownOptions', () => {
     );
   });
 
-  it('should not treat inherited object properties as known options', () => {
-    expect(() => {
-      assertKnownOptions({ toString: 'x' }, knownOptions, 'component "a"');
-    }).toThrow(/Unknown option "toString"/);
-  });
+  it.each(['toString', 'constructor', 'hasOwnProperty'])(
+    'should not treat the inherited property %s as a known option',
+    (name) => {
+      expect(() => {
+        assertKnownOptions({ [name]: 'x' }, knownOptions, 'component "a"');
+      }).toThrow(`Unknown option "${name}"`);
+    },
+  );
 });
