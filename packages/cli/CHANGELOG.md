@@ -53,7 +53,7 @@
 
 - 37c10d7: Update `chalk` to 6.0.1 and `commander` to 15.1.0. `tsx` is no longer installed with the CLI: it moved to `devDependencies`, since the CLI does not use it at runtime.
 - Updated dependencies [fb5f437]
-- Updated dependencies [fb5f437]
+- Updated dependencies [12b2a74]
 - Updated dependencies [fe17162]
 - Updated dependencies [4a6d56a]
 - Updated dependencies [2734721]
