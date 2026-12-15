@@ -31,7 +31,6 @@ export { createCompositionPattern } from './composition/pattern/index.js';
 export type {
   CompositionPattern,
   CompositionPatternComponent,
-  ContentValidation,
 } from './composition/pattern/index.js';
 export {
   PREBUILT_PATTERNS,

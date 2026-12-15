@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createPromptComponent } from '../component';
 import { createPromptComposition } from './composition.factory';
 import { createCompositionPattern } from './pattern/composition-pattern.factory';
+import { RACE_PATTERN } from './pattern/composition-pattern.prebuilt';
 
 // Mock TOON library
 vi.mock('@toon-format/toon', () => ({
@@ -709,63 +710,57 @@ describe('createPromptComposition', () => {
     }).toThrow(/does not match pattern.*required order/);
   });
 
-  it('should validate component content with pattern validation', () => {
-    const validationPattern = createCompositionPattern({
-      id: 'ValidationPattern',
-      description: 'With content validation',
-      components: [
-        {
-          key: 'role',
-          description: 'Role',
-          validation: {
-            maxTokens: 2, // Very low token limit
-          },
-        },
-      ],
-    });
-
-    const composition = createPromptComposition({
-      id: 'content-validation',
-      components: [userComponent],
-      pattern: validationPattern,
+  it('should report the expected and received order when extra components are interleaved', () => {
+    const orderPattern = createCompositionPattern({
+      id: 'InterleavedOrderPattern',
+      components: [{ key: 'role' }, { key: 'task' }],
     });
 
     expect(() => {
-      composition.build({
-        role: 'very long role that exceeds the maximum token count for testing',
+      createPromptComposition({
+        id: 'interleaved-wrong-order',
+        components: [taskComponent, rulesComponent, userComponent],
+        pattern: orderPattern,
       });
-    }).toThrow();
+    }).toThrow(/Expected order: role, task\n>\s+Received order: task, role/);
   });
 
-  it('should warn for pattern validation warnings', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const warningPattern = createCompositionPattern({
-      id: 'WarningPattern',
-      description: 'With warnings',
-      components: [
-        {
-          key: 'role',
-          description: 'Role',
-          validation: {
-            optional: ['special'], // This will cause a warning since "long role" doesn't have it
-          },
-        },
-      ],
+  it('should list every missing required component', () => {
+    const strictPattern = createCompositionPattern({
+      id: 'MultipleMissingPattern',
+      components: [{ key: 'role' }, { key: 'task' }, { key: 'rules' }],
     });
+
+    expect(() => {
+      createPromptComposition({
+        id: 'multiple-missing',
+        components: [userComponent],
+        pattern: strictPattern,
+      });
+    }).toThrow('Missing required components: task, rules');
+  });
+
+  it('should enforce a prebuilt pattern', () => {
+    const staticComponent = (key: string) =>
+      createPromptComponent({ key, template: `${key} section` });
+    const raceComponents = ['role', 'action', 'context', 'examples'].map(staticComponent);
 
     const composition = createPromptComposition({
-      id: 'warning-validation',
-      components: [userComponent],
-      pattern: warningPattern,
+      id: 'race-composition',
+      components: raceComponents,
+      pattern: RACE_PATTERN,
     });
 
-    composition.build({
-      role: 'long role',
-    });
-
-    expect(consoleWarnSpy).toHaveBeenCalled();
-    consoleWarnSpy.mockRestore();
+    expect(composition.build({}).asString()).toBe(
+      'role section\naction section\ncontext section\nexamples section',
+    );
+    expect(() => {
+      createPromptComposition({
+        id: 'race-missing-examples',
+        components: raceComponents.slice(0, 3),
+        pattern: RACE_PATTERN,
+      });
+    }).toThrow('Missing required components: examples');
   });
 
   it('should pass context to render', () => {
@@ -786,30 +781,20 @@ describe('createPromptComposition', () => {
     expect(prompt.asString()).toBe('Hello World');
   });
 
-  it('should handle components without validation in pattern', () => {
-    const patternWithPartialValidation = createCompositionPattern({
-      id: 'PartialValidationPattern',
-      description: 'Only some components have validation',
+  it('should build when the composition matches the pattern structure', () => {
+    const structuralPattern = createCompositionPattern({
+      id: 'StructuralPattern',
+      description: 'Role followed by task',
       components: [
-        {
-          key: 'role',
-          description: 'Role component',
-          // No validation
-        },
-        {
-          key: 'task',
-          description: 'Task component',
-          validation: {
-            maxTokens: 100,
-          },
-        },
+        { key: 'role', description: 'Role component' },
+        { key: 'task', description: 'Task component' },
       ],
     });
 
     const composition = createPromptComposition({
-      id: 'partial-validation',
+      id: 'structural-pattern',
       components: [userComponent, taskComponent],
-      pattern: patternWithPartialValidation,
+      pattern: structuralPattern,
     });
 
     const prompt = composition.build({
@@ -821,19 +806,11 @@ describe('createPromptComposition', () => {
     expect(prompt.asString()).toContain('help');
   });
 
-  it('should skip validation for components not in pattern', () => {
+  it('should allow components that the pattern does not list', () => {
     const patternWithMissingComponent = createCompositionPattern({
       id: 'MissingComponentPattern',
       description: 'Pattern that does not list all components',
-      components: [
-        {
-          key: 'role',
-          description: 'Role only',
-          validation: {
-            maxTokens: 100,
-          },
-        },
-      ],
+      components: [{ key: 'role', description: 'Role only' }],
     });
 
     const extraComponent = createPromptComponent({
@@ -855,119 +832,6 @@ describe('createPromptComposition', () => {
 
     expect(prompt.asString()).toContain('assistant');
     expect(prompt.asString()).toContain('additional data');
-  });
-
-  describe('Edge cases - Cascade validation (Component + Pattern)', () => {
-    it('should apply both component intrinsic and pattern validation (AND logic)', () => {
-      const componentWithIntrinsic = createPromptComponent({
-        key: 'role',
-        schema: z.object({ role: z.string() }),
-        template: 'Role: {{role}}',
-        validation: {
-          required: ['component-required'],
-        },
-      });
-
-      const patternWithValidation = createCompositionPattern({
-        id: 'cascade-pattern',
-        components: [
-          {
-            key: 'role',
-            validation: {
-              required: ['pattern-required'],
-            },
-          },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'cascade-test',
-        components: [componentWithIntrinsic],
-        pattern: patternWithValidation,
-      });
-
-      // Missing component-required
-      expect(() => {
-        composition.build({ role: 'pattern-required text' });
-      }).toThrow(/component-required/);
-
-      // Missing pattern-required
-      expect(() => {
-        composition.build({ role: 'component-required text' });
-      }).toThrow(/pattern-required/);
-
-      // Both present - should pass
-      const prompt = composition.build({ role: 'component-required pattern-required text' });
-      expect(prompt.asString()).toContain('component-required pattern-required');
-    });
-
-    it('should handle component allowing what pattern forbids (pattern wins)', () => {
-      const permissiveComponent = createPromptComponent({
-        key: 'rules',
-        schema: z.object({ rules: z.string() }),
-        template: 'Rules: {{rules}}',
-        // No forbidden keywords
-      });
-
-      const strictPattern = createCompositionPattern({
-        id: 'strict-pattern',
-        components: [
-          {
-            key: 'rules',
-            validation: {
-              forbidden: ['dangerous'],
-            },
-          },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'conflict-test',
-        components: [permissiveComponent],
-        pattern: strictPattern,
-      });
-
-      // Pattern should block forbidden keyword
-      expect(() => {
-        composition.build({ rules: 'This is dangerous content' });
-      }).toThrow(/dangerous/);
-    });
-
-    it('should accumulate errors from both validations', () => {
-      const componentWithMultipleRules = createPromptComponent({
-        key: 'content',
-        schema: z.object({ content: z.string() }),
-        template: '{{content}}',
-        validation: {
-          required: ['must-have-component'],
-          maxTokens: 1000,
-        },
-      });
-
-      const patternWithMultipleRules = createCompositionPattern({
-        id: 'multi-rule-pattern',
-        components: [
-          {
-            key: 'content',
-            validation: {
-              required: ['must-have-pattern'],
-              forbidden: ['forbidden-word'],
-            },
-          },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'multi-error-test',
-        components: [componentWithMultipleRules],
-        pattern: patternWithMultipleRules,
-      });
-
-      // Missing both required keywords and has forbidden
-      expect(() => {
-        composition.build({ content: 'This has forbidden-word but missing requirements' });
-      }).toThrow();
-    });
   });
 
   describe('Edge cases - Extra components not in pattern', () => {
@@ -996,101 +860,6 @@ describe('createPromptComposition', () => {
 
       expect(prompt.asString()).toContain('assistant');
       expect(prompt.asString()).toContain('additional');
-    });
-
-    it('should not validate extra components against pattern', () => {
-      const strictPattern = createCompositionPattern({
-        id: 'strict-only-role',
-        components: [
-          {
-            key: 'role',
-            validation: {
-              required: ['strict-keyword'],
-            },
-          },
-        ],
-      });
-
-      const unvalidatedComp = createPromptComponent({
-        key: 'unvalidated',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-      });
-
-      const composition = createPromptComposition({
-        id: 'unvalidated-extra',
-        components: [userComponent, unvalidatedComp],
-        pattern: strictPattern,
-      });
-
-      // Extra component should not be subject to pattern validation
-      const prompt = composition.build({
-        role: 'strict-keyword present',
-        text: 'no strict-keyword here',
-      });
-
-      expect(prompt.asString()).toContain('strict-keyword');
-      expect(prompt.asString()).toContain('no strict-keyword here');
-    });
-  });
-
-  describe('Edge cases - Empty and whitespace content', () => {
-    it('should handle empty component content', () => {
-      const emptyComp = createPromptComponent({
-        key: 'empty',
-        template: '',
-      });
-
-      const pattern = createCompositionPattern({
-        id: 'empty-content-pattern',
-        components: [
-          {
-            key: 'empty',
-            validation: {
-              required: ['something'],
-            },
-          },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'empty-content',
-        components: [emptyComp],
-        pattern,
-      });
-
-      expect(() => {
-        composition.build({});
-      }).toThrow(/something/);
-    });
-
-    it('should handle whitespace-only component content', () => {
-      const whitespaceComp = createPromptComponent({
-        key: 'whitespace',
-        template: '   \n\t  ',
-      });
-
-      const pattern = createCompositionPattern({
-        id: 'whitespace-pattern',
-        components: [
-          {
-            key: 'whitespace',
-            validation: {
-              required: ['keyword'],
-            },
-          },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'whitespace-test',
-        components: [whitespaceComp],
-        pattern,
-      });
-
-      expect(() => {
-        composition.build({});
-      }).toThrow(/keyword/);
     });
   });
 
@@ -1135,78 +904,6 @@ describe('createPromptComposition', () => {
       expect(usersMetadata?.optimization).toBeDefined();
       expect(usersMetadata?.optimization?.keysOptimized).toEqual(['users']);
       expect(usersMetadata?.optimization?.reduction).toBeGreaterThan(0);
-    });
-  });
-
-  describe('Pattern maxTokens validation', () => {
-    it('should throw error when pattern maxTokens is exceeded', () => {
-      const pattern = createCompositionPattern({
-        id: 'token-limited-pattern',
-        description: 'Pattern with strict token limit',
-        maxTokens: 5, // Very low limit for testing
-        components: [
-          { key: 'role', description: 'User role' },
-          { key: 'task', description: 'Task description' },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'token-limit-test',
-        components: [userComponent, taskComponent],
-        pattern,
-      });
-
-      expect(() => {
-        composition.build({
-          role: 'senior developer with extensive experience',
-          task: 'implement comprehensive testing strategy for microservices',
-        });
-      }).toThrow(/token limit exceeded/i);
-    });
-
-    it('should pass when pattern maxTokens is not exceeded', () => {
-      const pattern = createCompositionPattern({
-        id: 'reasonable-token-limit',
-        description: 'Pattern with reasonable token limit',
-        maxTokens: 100,
-        components: [
-          { key: 'role', description: 'User role' },
-          { key: 'task', description: 'Task description' },
-        ],
-      });
-
-      const composition = createPromptComposition({
-        id: 'token-ok-test',
-        components: [userComponent, taskComponent],
-        pattern,
-      });
-
-      expect(() => {
-        composition.build({
-          role: 'developer',
-          task: 'write tests',
-        });
-      }).not.toThrow();
-    });
-
-    it('should work without maxTokens in pattern', () => {
-      const pattern = createCompositionPattern({
-        id: 'no-limit-pattern',
-        description: 'Pattern without token limit',
-        components: [{ key: 'role', description: 'User role' }],
-      });
-
-      const composition = createPromptComposition({
-        id: 'no-limit-test',
-        components: [userComponent],
-        pattern,
-      });
-
-      expect(() => {
-        composition.build({
-          role: 'this can be any length without throwing errors',
-        });
-      }).not.toThrow();
     });
   });
 });

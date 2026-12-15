@@ -17,7 +17,7 @@ Promptype is a **prompt engineering framework** that brings structure and engine
 
 ### **Component-Based Architecture**
 
-Define prompts as composable, reusable components. Combine them into full compositions with validation, token metadata, and multi-turn chain support — applying the same engineering discipline used in mature software frameworks to your prompt layer.
+Define prompts as composable, reusable components. Combine them into full compositions with schema validation, token metadata, and multi-turn chain support — applying the same engineering discipline used in mature software frameworks to your prompt layer.
 
 ### **Type-Safe by Design**
 
@@ -29,7 +29,7 @@ Works with OpenAI, Anthropic, Mastra AI, LangChain, or any LLM provider. Your pr
 
 ### **Production Ready**
 
-Built-in content validation, estimated token metadata, multi-turn chains, and compliance checks. Trusted for regulated industries like healthcare and finance.
+Estimated token metadata, structural patterns, and multi-turn chains.
 
 ---
 
@@ -137,8 +137,6 @@ console.log(result.content); // "Good morning, Alice!"
 - ✅ String templates with `{{variable}}` interpolation
 - ✅ Function templates for dynamic logic
 - ✅ Static components (no input schema)
-- ✅ Intrinsic content validation (opt-in)
-- ✅ Native estimated token metadata
 - ✅ Zod validation with detailed errors
 
 Note: Function templates receive a context object with `input` (your validated data), `context` (optional runtime context), and `optimized` (when optimizer is enabled).
@@ -207,7 +205,7 @@ const messages = prompt.asMessages();
 
 ### 3. Patterns
 
-**Enforce prompt engineering best practices with validation.**
+**Enforce a prompt structure: required components, in order.**
 
 ```typescript
 import { createCompositionPattern, RACE_PATTERN } from 'promptype';
@@ -219,27 +217,14 @@ const composition = createPromptComposition({
   pattern: RACE_PATTERN, // Enforces: Role → Action → Context → Examples
 });
 
-// Or create custom patterns with validation
-const medicalPattern = createCompositionPattern({
-  id: 'medical-analysis',
-  description: 'HIPAA-compliant clinical analysis',
-  maxTokens: 8192, // GPT-4 8K context window limit
+// Or create custom patterns
+const analysisPattern = createCompositionPattern({
+  id: 'clinical-analysis',
+  description: 'Role, rules, then task',
   components: [
-    {
-      key: 'role',
-      validation: {
-        required: ['clinical', 'synthesizer'], // Must contain keywords
-        maxTokens: 100, // Per-component token limit
-      },
-    },
-    {
-      key: 'rules',
-      validation: {
-        required: ['HIPAA', 'PHI'], // Compliance keywords
-        forbidden: ['diagnose', 'prescribe'], // Liability prevention
-        optional: ['FDA', 'HL7'], // Best practices (warnings)
-      },
-    },
+    { key: 'role', description: 'Who the model acts as' },
+    { key: 'rules', description: 'Constraints to follow' },
+    { key: 'task', description: 'What to do' },
   ],
 });
 ```
@@ -252,15 +237,12 @@ const medicalPattern = createCompositionPattern({
 - `FEW_SHOT_PATTERN` - Instruction, Examples, Task
 - `COMPOSITION_REACT_PATTERN` - Thought, Action, Observation (ReAct agent pattern)
 
-**Validation Features:**
+**Pattern Features:**
 
-- ✅ Component-level validation (intrinsic, always active)
-- ✅ Pattern-level validation (per-component + global)
-- ✅ Required/optional/forbidden keywords
-- ✅ Token limits (per-component and global)
-- ✅ Custom validators with detailed errors
-- ✅ Cascade validation (Component → Pattern, AND logic)
-- ✅ Case-insensitive matching
+- ✅ Required components must be present
+- ✅ Required components must appear in the pattern's order
+- ✅ Extra components are allowed
+- ✅ Checked when the composition is created, with clear error messages
 
 ---
 

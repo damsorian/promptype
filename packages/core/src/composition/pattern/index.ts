@@ -6,16 +6,7 @@ export { createCompositionPattern } from './composition-pattern.factory.js';
 export type {
   CompositionPattern,
   CompositionPatternComponent,
-  ContentValidation,
-  ValidationResult,
-  CustomValidator,
-  ValidationError,
-  ComponentValidationResult,
 } from './composition-pattern.types.js';
-export {
-  validateComponentContent,
-  formatValidationErrors,
-} from './composition-pattern.validator.js';
 export {
   PREBUILT_PATTERNS,
   RACE_PATTERN,

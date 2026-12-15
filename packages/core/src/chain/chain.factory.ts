@@ -42,7 +42,7 @@ function _validateUniqueIds(steps: PromptComposition[], chainId: string): void {
  * Validates that the chain steps match the provided chain pattern.
  *
  * Performs structural validation only - checks composition IDs and their order.
- * Does NOT validate component content (handled by composition patterns).
+ * Does NOT validate content: no pattern in Promptype checks rendered text.
  *
  * Rules enforced:
  * 1. All pattern step IDs must exist in the chain steps

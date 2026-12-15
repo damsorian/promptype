@@ -1,6 +1,5 @@
 import { z, ZodObject, ZodRawShape } from 'zod';
 import type { OptimizerConfig, OptimizationMetadata } from './optimizer/types.js';
-import type { ContentValidation } from '../composition/pattern/composition-pattern.types.js';
 
 /**
  * Result returned by component.render()
@@ -122,25 +121,6 @@ export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape
   optimizer?: OptimizerConfig;
 
   /**
-   * Optional content validation rules for the rendered output.
-   * Validates the component's content after rendering.
-   * Executes independently before pattern-level validation (cascade validation).
-   *
-   * @remarks
-   * Component validation is intrinsic and always active when defined.
-   * Pattern validation (if provided) runs after and is independent.
-   * Both validations must pass (AND logic).
-   *
-   * @example
-   * validation: {
-   *   required: ['HIPAA', 'compliant'],
-   *   forbidden: ['diagnose', 'prescribe'],
-   *   maxTokens: 100
-   * }
-   */
-  validation?: ContentValidation;
-
-  /**
    * A brief description of the component's purpose. Useful for documentation.
    * @optional
    */
@@ -162,12 +142,6 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * @override Makes schema required (vs optional in config)
    */
   readonly schema: ZodObject<TSchema>;
-
-  /**
-   * Optional content validation rules.
-   * Inherited from config, validated during render().
-   */
-  readonly validation?: ContentValidation;
 
   /**
    * Renders the component with validated data and returns result with metadata.

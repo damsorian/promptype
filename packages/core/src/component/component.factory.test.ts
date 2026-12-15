@@ -42,6 +42,27 @@ describe('createPromptComponent', () => {
     expect(component.description).toBe('A greeting component');
   });
 
+  describe('unknown options', () => {
+    it('should reject a removed option passed through a non-literal config', () => {
+      const legacyConfig = {
+        key: 'rules',
+        template: 'Q: {{q}}',
+        validation: { forbidden: ['diagnose'] },
+      };
+
+      expect(() => createPromptComponent(legacyConfig)).toThrow(
+        '[Promptype] Unknown option "validation" in component "rules".\n' +
+          '> Valid options: key, schema, template, optimizer, description.',
+      );
+    });
+
+    it('should reject a misspelled option', () => {
+      const config = { key: 'greeting', template: 'Hi', descripton: 'typo' };
+
+      expect(() => createPromptComponent(config)).toThrow(/Unknown option "descripton"/);
+    });
+  });
+
   describe('component key validation', () => {
     it('should accept valid keys starting with lowercase letter', () => {
       expect(() =>
@@ -860,97 +881,6 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
       expect(result.content).toContain('- milk');
       expect(result.content).toContain('- bread');
       expect(result.content).toContain('- eggs');
-    });
-  });
-
-  describe('Component validation (intrinsic)', () => {
-    it('should validate maxTokens and throw error when exceeded', () => {
-      const component = createPromptComponent({
-        key: 'validated-component',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-        validation: {
-          maxTokens: 2,
-        },
-      });
-
-      expect(() => {
-        component.render({ text: 'This is a very long text that will exceed the token limit' });
-      }).toThrow(/validation failed/);
-    });
-
-    it('should validate required keywords', () => {
-      const component = createPromptComponent({
-        key: 'required-keywords',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-        validation: {
-          required: ['IMPORTANT', 'CRITICAL'],
-        },
-      });
-
-      expect(() => {
-        component.render({ text: 'This text is missing required keywords' });
-      }).toThrow(/validation failed/);
-    });
-
-    it('should validate forbidden keywords', () => {
-      const component = createPromptComponent({
-        key: 'forbidden-keywords',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-        validation: {
-          forbidden: ['BAD', 'WRONG'],
-        },
-      });
-
-      expect(() => {
-        component.render({ text: 'This text contains BAD content' });
-      }).toThrow(/validation failed/);
-    });
-
-    it('should pass when validation succeeds', () => {
-      const component = createPromptComponent({
-        key: 'valid-component',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-        validation: {
-          required: ['GOOD'],
-          maxTokens: 50,
-        },
-      });
-
-      const result = component.render({ text: 'This is GOOD content' });
-      expect(result.content).toBe('This is GOOD content');
-    });
-
-    it('should warn for optional keywords', () => {
-      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-      const component = createPromptComponent({
-        key: 'optional-keywords',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-        validation: {
-          optional: ['RECOMMENDED'],
-        },
-      });
-
-      component.render({ text: 'This text does not have optional keyword' });
-
-      expect(consoleWarnSpy).toHaveBeenCalled();
-      consoleWarnSpy.mockRestore();
-    });
-
-    it('should work without validation', () => {
-      const component = createPromptComponent({
-        key: 'no-validation',
-        schema: z.object({ text: z.string() }),
-        template: '{{text}}',
-      });
-
-      const result = component.render({ text: 'Any content works' });
-      expect(result.content).toBe('Any content works');
     });
   });
 });

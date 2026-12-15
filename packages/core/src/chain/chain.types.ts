@@ -90,8 +90,8 @@ export interface PromptChainConfig {
 
   /**
    * Optional chain pattern that validates the structure of the steps.
-   * Unlike composition patterns (which validate component content), chain patterns
-   * only validate:
+   * Like composition patterns, chain patterns check structure only, never content.
+   * They validate:
    * - Presence of expected composition IDs
    * - Correct execution order
    *

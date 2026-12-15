@@ -8,8 +8,7 @@ import { ChainPattern, ChainPatternConfig } from './chain-pattern.types.js';
  * - Presence of required composition IDs
  * - Order of compositions
  *
- * Unlike composition patterns, chain patterns don't validate content
- * since each composition handles its own validation internally.
+ * Like composition patterns, chain patterns check structure only, never content.
  *
  * @param config - The chain pattern configuration
  * @returns A ChainPattern instance

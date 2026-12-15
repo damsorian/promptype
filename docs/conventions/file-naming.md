@@ -28,7 +28,6 @@ Use **hyphens** for feature name (compound words), **dots** for type separator.
 | composition-pattern| `composition-pattern.factory.ts`                           |
 |                    | `composition-pattern.types.ts`                             |
 |                    | `composition-pattern.prebuilt.ts`                          |
-|                    | `composition-pattern.validator.ts`                         |
 | chain-pattern      | `chain-pattern.factory.ts`                                 |
 |                    | `chain-pattern.types.ts`                                   |
 |                    | `chain-pattern.prebuilt.ts`                                |
@@ -40,7 +39,6 @@ Use **hyphens** for feature name (compound words), **dots** for type separator.
 | `.factory`  | Factory functions for creating instances | `component.factory.ts`          |
 | `.types`    | Type definitions and interfaces      | `component.types.ts`                 |
 | `.class`    | Class implementations                | `registry.class.ts`                  |
-| `.validator`| Validation logic                     | `composition-pattern.validator.ts`   |
 | `.prebuilt` | Pre-built configurations/patterns    | `composition-pattern.prebuilt.ts`    |
 
 ## Test Files
@@ -78,7 +76,7 @@ This mirrors how TypeScript uses dots for module structure (`promptype`) and hyp
 ```
 component.factory.ts
 composition-pattern.factory.ts
-composition-pattern.validator.test.ts
+composition-pattern.factory.test.ts
 registry.class.ts
 ```
 
