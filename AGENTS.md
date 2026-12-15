@@ -4,8 +4,8 @@
 
 ## Tech Stack
 
-- **Monorepo**: npm workspaces (`packages/*`)
-- **Runtime**: Node 24+ (pinned in `.nvmrc`)
+- **Monorepo**: npm workspaces (`packages/*`, `examples/*`)
+- **Runtime**: Node 22.12+ (`engines`); development version pinned in `.nvmrc`
 - **Package Manager**: npm 11+
 - **Language**: TypeScript (strict mode)
 - **Quality**: ESLint 10+ & Prettier 3+
@@ -16,8 +16,10 @@ packages/
 ├── core/ # promptype
 └── cli/ # promptype-cli
 
+examples/ # Example projects, also used as CLI test cases
+
 docs/
-├── conventions/ # Commits, branches, code standards
+├── conventions/ # Commits, branches, file naming, releases
 └── learn/ # Tutorials and guides
 ```
 
@@ -27,14 +29,17 @@ docs/
 npm run build # tsc
 npm run lint # eslint
 npm run test # vitest
-npm run validate # lint + test + build
+npm run validate # build + lint + test (pre-commit hook; install once with `npx simple-git-hooks`)
+npm run validate:ci # validate with strict lint and CLI cases (what CI runs)
 npm run test -w packages/core # run tests for a specific package
+npm run changeset # add a changeset when a published package changes
 ```
 
 ## Conventions
 
-- Commits and branches: `docs/conventions/commits-and-branches.md`
+- Commits, branches and pull requests: `docs/conventions/commits-and-branches.md`
 - File naming: `docs/conventions/file-naming.md`
+- Changesets and releases: `docs/conventions/release-process.md`
 - Pull request template: `.github/pull_request_template.md`
 
 ## Core Principles

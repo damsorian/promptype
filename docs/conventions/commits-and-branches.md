@@ -9,7 +9,10 @@ Every commit must be **self-contained**: it builds, passes tests, and makes sens
 
 ```
 <type>: <description>
+<type>(<scope>): <description>
 ```
+
+The scope is optional. Use it only when it adds context, for example `chore(deps)` or `chore(release)`.
 
 ### Branches
 
@@ -42,7 +45,7 @@ BREAKING CHANGE:
 - Detail 2
 ```
 
-Breaking changes require the `!` suffix and a `BREAKING CHANGE` footer explaining what changed, why, and migration steps.
+Breaking changes require the `!` suffix and a `BREAKING CHANGE` footer explaining what changed, why, and migration steps. On `main`, the `!` in the squashed title marks the breaking change; the migration guide for users lives in the changeset.
 
 **Example:**
 
@@ -61,9 +64,17 @@ BREAKING CHANGE:
 - **No period**: Don't end with `.`
 - **Imperative**: "add" not "added" or "adds"
 - **Concise**: Keep under 72 characters
-- **Single-line**: Multi-line only for breaking changes
+- **Single-line**: Branch commits are multi-line only for breaking changes. On squash merge, the pull request description becomes the commit body
 - **Self-contained**: Each commit builds and passes tests on its own — no `wip` or `fix typo`, use `git commit --amend` instead
 - **Details in PR**: Keep commit scannable, context in PR
+
+## Pull Requests
+
+- **Squash merge only**: Each pull request lands on `main` as one commit, so `main` has one commit per pull request.
+- **Title = commit**: The pull request title becomes that commit's message, so it follows this convention (including `!` for breaking changes). The pull request description becomes the commit body.
+- **Changeset**: Add one when a published package changes (`npm run changeset`). See [release-process.md](release-process.md).
+- **Template**: Fill in `.github/pull_request_template.md`.
+- **Release pull requests**: Use a `release/<version>` branch and a `chore(release): ...` title. See [release-process.md](release-process.md).
 
 ## Types
 
