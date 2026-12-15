@@ -1,6 +1,6 @@
 ## Project Context
 
-**Promptype**: Prompt Engineering framework focused on developer experience.
+**Promptype**: Build LLM prompts from typed, reusable components. It builds the prompt; the user's code or framework calls the model.
 
 ## Tech Stack
 
@@ -27,9 +27,10 @@ docs/
 
 ```bash
 npm run build # tsc
+npm run typecheck # tsc over sources, tests and examples
 npm run lint # eslint
 npm run test # vitest
-npm run validate # build + lint + test
+npm run validate # build + typecheck + lint + test
 npm run validate:ci # validate with strict lint and CLI cases (what CI runs)
 npm run test -w packages/core # run tests for a specific package
 npm run changeset # add a changeset when a published package changes
@@ -64,4 +65,4 @@ npm run changeset # add a changeset when a published package changes
 - Execute the plan only after explicit user approval
 - After applying: state exactly what changed, in which file, and why (no vague "Done")
 - Suggest next steps and guiding questions proactively
-- Run `build`, `lint`, and `test` when modifying functional code
+- Run `npm run validate` when modifying functional code or tests

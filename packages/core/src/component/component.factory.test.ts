@@ -186,7 +186,7 @@ describe('createPromptComponent', () => {
     expect(component.render({ age: 25 }).content).toBe('Age: 25');
 
     // Invalid data should throw
-    expect(() => component.render({ age: 'invalid' } as { age: number })).toThrow();
+    expect(() => component.render({ age: 'invalid' } as unknown as { age: number })).toThrow();
   });
 
   it('should render template with data', () => {
@@ -926,7 +926,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         schema: z.object({ name: z.string() }),
         optimizer: { toon: true },
         template: ({ input, optimized }) => {
-          const opt = optimized.nonExistent;
+          const opt = (optimized as Record<string, string | undefined>)['nonExistent'];
           return opt ? `Optimized: ${opt}` : `Raw: ${input.name}`;
         },
       });

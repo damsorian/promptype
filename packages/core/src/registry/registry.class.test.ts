@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Promptype } from './registry.class';
 import { createPromptComposition } from '../composition/composition.factory';
 import { createPromptComponent } from '../component/component.factory';
+import type { PromptypeConfig } from './registry.types';
 
 describe('Promptype', () => {
   // Test components and compositions
@@ -148,7 +149,7 @@ describe('Promptype', () => {
       // Second entry: object (with fixtures)
       expect(entries[1]?.composition).toBe(composition2);
       expect(entries[1]?.fixtures).toBeDefined();
-      expect(entries[1]?.fixtures?.test).toEqual({ task: 'test task' });
+      expect(entries[1]?.fixtures?.['test']).toEqual({ task: 'test task' });
 
       // Third entry: direct (no fixtures)
       expect(entries[2]?.composition).toBe(composition3);
@@ -220,7 +221,7 @@ describe('Promptype', () => {
 
     it('should work with existing code patterns', () => {
       // This test simulates existing code paths that should not break.
-      const config = {
+      const config: PromptypeConfig = {
         compositions: [
           { composition: composition1 },
           { composition: composition2, fixtures: {} },
@@ -269,8 +270,8 @@ describe('Promptype', () => {
       const results = registry.getCompositions();
       const fixtures = results[0]?.fixtures;
 
-      expect(fixtures?.basic).toEqual({ role: 'from-registry' });
-      expect(fixtures?.advanced).toEqual({ role: 'advanced-from-registry' });
+      expect(fixtures?.['basic']).toEqual({ role: 'from-registry' });
+      expect(fixtures?.['advanced']).toEqual({ role: 'advanced-from-registry' });
       expect(Object.keys(fixtures ?? {})).toHaveLength(2);
     });
 
@@ -394,7 +395,7 @@ describe('Promptype', () => {
 
       const result = registry.getComposition('comp-1');
       expect(result?.fixtures).toBeDefined();
-      expect(result?.fixtures?.basic).toEqual({ role: 'from-registry' });
+      expect(result?.fixtures?.['basic']).toEqual({ role: 'from-registry' });
     });
 
     it('should return undefined for empty registry', () => {
@@ -453,7 +454,7 @@ describe('Promptype', () => {
 
       const result = registry.getComposition('comp-1');
       expect(result?.composition).toBe(composition1);
-      expect(result?.fixtures?.basic).toEqual({ role: 'from-registry' });
+      expect(result?.fixtures?.['basic']).toEqual({ role: 'from-registry' });
     });
 
     it('should return undefined for empty registry', () => {
