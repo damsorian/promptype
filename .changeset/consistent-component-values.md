@@ -13,7 +13,7 @@ Render the same data with and without TOON, and fail clearly when a value has no
 - `optimized` is typed with the fields of the schema as `string | undefined`, because a field is not always optimized.
 - Validation errors have the `ZodError` as their `cause`, list the problems of each union option, escape control and invisible characters, and show at most 20 issues; `cause` has all of them. `formatValidationError()` no longer adds quotes around its label.
 - The registry rejects entries that are not compositions, and `getCompositions()` returns a new array.
-- New exported types: `ChainPatternConfig`, `ComponentRenderResult`, `MessageRole`, `TemplateFunction` and `TemplateFunctionParams`.
+- New exported types: `ComponentRenderResult`, `MessageRole`, `TemplateFunction` and `TemplateFunctionParams`.
 
 **Migration:**
 

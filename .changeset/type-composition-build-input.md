@@ -5,7 +5,7 @@
 Type the input of `composition.build()`.
 
 - `createPromptComposition` infers the input type of `build()` from the component schemas, in order, and from `augmentSchema` when present. Missing or mistyped fields are compile errors, and editors autocomplete the input. Runtime validation is unchanged.
-- `PromptComposition` takes the input type as a parameter: `PromptComposition<TInput = unknown>`. Plain `PromptComposition` (in arrays, the registry and chains) still accepts any composition and `unknown` data.
+- `PromptComposition` takes the input type as a parameter: `PromptComposition<TInput = unknown>`. Plain `PromptComposition` (in arrays and the registry) still accepts any composition and `unknown` data.
 - New exported types: `ComposableComponent`, `InferredShape` and `InferredSchema`. `PromptCompositionConfig` is generic, and `components` accepts readonly arrays.
 - `augmentSchema` receives the typed inferred schema. `PromptComposition` no longer declares the `augmentSchema` property, which was never set on created compositions.
 - `composition.components` is now `readonly ComposableComponent[]`: it keeps `key`, `schema`, `render`, `optimizer` and `description`, but not `template`, and it cannot be mutated.

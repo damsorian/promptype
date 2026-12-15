@@ -45,7 +45,7 @@ Promptype does not call models, count tokens or escape the values it inserts.
 
 - [Components](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/components.md): templates, optional text, compact data
 - [Compositions](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/compositions.md): messages, wrappers, shared fields, required structure
-- [Chains](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/chains.md): prompts that use the response of the previous one
+- [Multi-step prompts](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/multi-step-prompts.md): prompts that use the response of the previous one
 - [Previews](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/previews.md): prompts as text files, with [`promptype-cli`](https://www.npmjs.com/package/promptype-cli)
 - [Integrations](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/integrations.md): OpenAI, Anthropic, LangChain, Mastra
 

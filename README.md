@@ -66,13 +66,13 @@ Promptype does not call models, count tokens or escape the values it inserts.
 
 ## Guides
 
-| Guide                                      | What it covers                                        |
-| ------------------------------------------ | ----------------------------------------------------- |
-| [Components](docs/learn/components.md)     | Templates, optional text, compact data                |
-| [Compositions](docs/learn/compositions.md) | Messages, wrappers, shared fields, required structure |
-| [Chains](docs/learn/chains.md)             | Prompts that use the response of the previous one     |
-| [Previews](docs/learn/previews.md)         | Prompts as text files, with `promptype-cli`           |
-| [Integrations](docs/learn/integrations.md) | OpenAI, Anthropic, LangChain, Mastra                  |
+| Guide                                                  | What it covers                                        |
+| ------------------------------------------------------ | ----------------------------------------------------- |
+| [Components](docs/learn/components.md)                 | Templates, optional text, compact data                |
+| [Compositions](docs/learn/compositions.md)             | Messages, wrappers, shared fields, required structure |
+| [Multi-step prompts](docs/learn/multi-step-prompts.md) | Prompts that use the response of the previous one     |
+| [Previews](docs/learn/previews.md)                     | Prompts as text files, with `promptype-cli`           |
+| [Integrations](docs/learn/integrations.md)             | OpenAI, Anthropic, LangChain, Mastra                  |
 
 Upgrading from 1.x? See the [changelog](packages/core/CHANGELOG.md).
 

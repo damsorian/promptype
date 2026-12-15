@@ -52,23 +52,6 @@ export {
 } from './composition/pattern/index.js';
 export type { PrebuiltPatternName } from './composition/pattern/index.js';
 
-// --- Export Chain Feature ---
-export { createPromptChain } from './chain/index.js';
-export type { PromptChain, PromptChainConfig, ChainHistory, ChainProgress } from './chain/index.js';
-
-// --- Export Chain Pattern Feature ---
-export { createChainPattern } from './chain/pattern/index.js';
-export type { ChainPattern, ChainPatternConfig, ChainPatternStep } from './chain/pattern/index.js';
-export {
-  PREBUILT_CHAIN_PATTERNS,
-  DRAFT_CRITIQUE_REFINE_PATTERN,
-  REACT_PATTERN as CHAIN_REACT_PATTERN,
-  CHAIN_OF_DENSITY_PATTERN,
-  RESEARCH_OUTLINE_WRITE_EDIT_PATTERN,
-  ANALYSIS_HYPOTHESIS_TEST_PATTERN,
-} from './chain/pattern/index.js';
-export type { PrebuiltChainPatternName } from './chain/pattern/index.js';
-
 // --- Export Optimizer Feature ---
 export type { OptimizerConfig, OptimizationMetadata } from './component/optimizer/types.js';
 

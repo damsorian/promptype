@@ -16,7 +16,6 @@ Use **dots** to separate feature name from type.
 | ----------- | ------------------------------------------------ |
 | component   | `component.factory.ts`, `component.types.ts`     |
 | composition | `composition.factory.ts`, `composition.types.ts` |
-| chain       | `chain.factory.ts`, `chain.types.ts`             |
 | registry    | `registry.class.ts`, `registry.types.ts`         |
 
 ## Multi-Word Features
@@ -28,9 +27,6 @@ Use **hyphens** for feature name (compound words), **dots** for type separator.
 | composition-pattern | `composition-pattern.factory.ts`  |
 |                     | `composition-pattern.types.ts`    |
 |                     | `composition-pattern.prebuilt.ts` |
-| chain-pattern       | `chain-pattern.factory.ts`        |
-|                     | `chain-pattern.types.ts`          |
-|                     | `chain-pattern.prebuilt.ts`       |
 
 ## Common File Types
 
@@ -105,11 +101,9 @@ packages/core/src/
 │       ├── composition-pattern.factory.ts
 │       ├── composition-pattern.types.ts
 │       └── composition-pattern.prebuilt.ts
-└── chain/
-    ├── chain.factory.ts
-    └── pattern/
-        ├── chain-pattern.factory.ts
-        └── chain-pattern.types.ts
+└── registry/
+    ├── registry.class.ts
+    └── registry.types.ts
 ```
 
 ## Migration Notes
