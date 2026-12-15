@@ -2,6 +2,12 @@ import { z, ZodObject, ZodRawShape } from 'zod';
 import type { OptimizerConfig, OptimizationMetadata } from './optimizer/types.js';
 
 /**
+ * The shape of a component without a schema: it takes no input.
+ */
+// eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type -- an empty Zod shape is intended
+export type EmptyShape = Record<never, never>;
+
+/**
  * Result returned by component.render()
  * Contains the rendered content and metadata about optimization.
  */

@@ -1,5 +1,6 @@
 import { z, ZodObject, ZodRawShape } from 'zod';
 import {
+  EmptyShape,
   PromptComponent,
   PromptComponentConfig,
   ComponentRenderResult,
@@ -145,7 +146,7 @@ function _renderSimpleTemplate(
  *   }
  * });
  */
-export function createPromptComponent<TSchema extends ZodRawShape>(
+export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
   config: PromptComponentConfig<TSchema>,
 ): PromptComponent<TSchema> {
   // Validate component key format

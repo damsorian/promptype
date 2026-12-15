@@ -28,6 +28,21 @@ const prompt = composition.build({
 });
 ```
 
+### Typed Input
+
+The input type of `build()` is inferred from the component schemas, so TypeScript checks it at compile time and your editor autocompletes it:
+
+```typescript
+composition.build({ role: 'doctor', context: '...' }); // ❌ Type error: task is missing
+```
+
+- When two components use the same schema key, the later component's type wins, like the runtime merge (Promptype also warns about it).
+- With `augmentSchema`, the input type comes from the augmented schema. Fields with `.default()` are optional.
+- Pass the components inline (or as an `as const` tuple) to keep the inference. Any other array (for example `const list = [role, task]`) gives an untyped `Record<string, unknown>` input.
+- A component without a schema takes no input: its `render()` accepts only `{}`.
+
+Runtime validation with Zod still runs on every `build()`, for data that TypeScript cannot check (for example, parsed JSON).
+
 ## Output APIs
 
 - `prompt.asString()`

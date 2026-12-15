@@ -2,9 +2,21 @@
  * Fixture analysis utility.
  */
 
-import type { ZodObject } from 'zod';
+import type { PromptComposition } from 'promptype';
 import type { FixtureAnalysis } from '../../types.js';
 import type { ZodField } from './fixture-analyzer.types.js';
+
+/**
+ * Whether a schema shape entry is optional. Zod schemas expose `isOptional()`.
+ */
+function isOptionalField(field: unknown): boolean {
+  if (typeof field !== 'object' || field === null) {
+    return false;
+  }
+
+  const schemaField: ZodField = field;
+  return schemaField.isOptional?.() === true;
+}
 
 /**
  * Analyze fixture data against a schema to determine completeness.
@@ -19,22 +31,14 @@ import type { ZodField } from './fixture-analyzer.types.js';
  * // → { status: 'partial', statusLabel: 'partial - 1/2 required', ... }
  */
 export function analyzeFixtureStatus(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Schema can have any shape
-  schema: ZodObject<any>,
+  schema: PromptComposition['schema'],
   fixtureData: Record<string, unknown>,
 ): FixtureAnalysis {
-  const shape = schema.shape as Record<string, ZodField>;
+  const shape = schema.shape;
   const allFields = Object.keys(shape);
 
-  const requiredFields = allFields.filter((key) => {
-    const field = shape[key];
-    return field && !field.isOptional();
-  });
-
-  const optionalFields = allFields.filter((key) => {
-    const field = shape[key];
-    return field?.isOptional();
-  });
+  const requiredFields = allFields.filter((key) => !isOptionalField(shape[key]));
+  const optionalFields = allFields.filter((key) => isOptionalField(shape[key]));
 
   const fixtureKeys = Object.keys(fixtureData);
 

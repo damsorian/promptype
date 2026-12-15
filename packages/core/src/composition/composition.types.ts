@@ -1,5 +1,5 @@
-import { ZodObject } from 'zod';
-import { PromptComponent } from '../component/component.types.js';
+import { ZodObject, ZodRawShape } from 'zod';
+import { EmptyShape, PromptComponent } from '../component/component.types.js';
 import { UniversalPromptInstance, BuildOptions } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
 
@@ -33,11 +33,58 @@ export type WrapperStyle =
     };
 
 /**
+ * A component as a composition sees it: every member except `template`, whose
+ * parameter type depends on the schema. Any `PromptComponent` fits, whatever
+ * its schema, so compositions can mix components.
+ */
+export type ComposableComponent = Pick<
+  PromptComponent,
+  'key' | 'schema' | 'render' | 'optimizer' | 'description'
+>;
+
+/**
+ * Merges the schema shapes of `TComponents` in order. Like the runtime merge,
+ * a key repeated in a later component replaces the earlier one.
+ * @internal
+ */
+type MergeShapes<
+  TComponents extends readonly ComposableComponent[],
+  TShape extends ZodRawShape = EmptyShape,
+> = TComponents extends readonly [
+  infer THead extends ComposableComponent,
+  ...infer TRest extends readonly ComposableComponent[],
+]
+  ? MergeShapes<TRest, Omit<TShape, keyof THead['schema']['shape']> & THead['schema']['shape']>
+  : TShape;
+
+/**
+ * The schema shape inferred from `TComponents`.
+ * Falls back to any shape when the components are not a tuple (for example a
+ * `ComposableComponent[]` variable), because their schemas are unknown.
+ */
+export type InferredShape<TComponents extends readonly ComposableComponent[]> =
+  number extends TComponents['length']
+    ? ZodRawShape
+    : MergeShapes<TComponents> extends infer TShape extends ZodRawShape
+      ? { [TKey in keyof TShape]: TShape[TKey] }
+      : never;
+
+/**
+ * The Zod schema a composition infers from its components.
+ */
+export type InferredSchema<TComponents extends readonly ComposableComponent[]> = ZodObject<
+  InferredShape<TComponents>
+>;
+
+/**
  * @interface PromptCompositionConfig
  * Defines the configuration object required to create a PromptComposition.
  * This is the blueprint for a complete, structured prompt.
  */
-export interface PromptCompositionConfig {
+export interface PromptCompositionConfig<
+  TComponents extends readonly ComposableComponent[] = readonly ComposableComponent[],
+  TSchema extends ZodObject<ZodRawShape> = InferredSchema<TComponents>,
+> {
   /**
    * A unique identifier for the composition.
    * Must start with a letter and contain only alphanumeric characters, hyphens, or underscores.
@@ -52,12 +99,11 @@ export interface PromptCompositionConfig {
    * Each component must have a unique semantic key (e.g., 'role', 'task', 'rules').
    * The framework will use these keys for pattern validation.
    *
-   * Note: Uses `any` for component schemas to support heterogeneous component types.
-   * The composition will merge and validate all schemas at runtime.
+   * The composition merges their schemas, in order, into the input type of `build()`.
    *
    * Required.
    */
-  components: PromptComponent<any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  components: TComponents;
 
   /**
    * Composition pattern for structural validation.
@@ -96,7 +142,7 @@ export interface PromptCompositionConfig {
    *
    * Optional.
    */
-  augmentSchema?: (inferredSchema: ZodObject<any>) => ZodObject<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  augmentSchema?: (inferredSchema: NoInfer<InferredSchema<TComponents>>) => TSchema;
 
   /**
    * A brief description of the composition's purpose.
@@ -131,7 +177,14 @@ export interface PromptCompositionConfig {
  * Represents the functional object returned by the `createPromptComposition` factory.
  * It's the primary interface for building and inspecting a complete prompt.
  */
-export interface PromptComposition extends Readonly<PromptCompositionConfig> {
+export interface PromptComposition<TInput = unknown> extends Readonly<
+  Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>
+> {
+  /**
+   * The components of this composition, in order.
+   */
+  readonly components: readonly ComposableComponent[];
+
   /**
    * The inferred or augmented input schema.
    *
@@ -142,8 +195,7 @@ export interface PromptComposition extends Readonly<PromptCompositionConfig> {
    * const schema = composition.schema;
    * const isValid = schema.safeParse(data).success;
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Return type must be generic to support heterogeneous component schemas
-  readonly schema: ZodObject<any>;
+  readonly schema: ZodObject<ZodRawShape>;
 
   /**
    * Builds the final prompt instance with rendered content.
@@ -153,7 +205,8 @@ export interface PromptComposition extends Readonly<PromptCompositionConfig> {
    * Validates input data, renders all components, applies wrappers,
    * and returns a complete prompt instance.
    *
-   * @param data - Input data matching the composition's schema
+   * @param data - Input data matching the composition's schema. Typed from the
+   *   component schemas (and `augmentSchema`), so TypeScript checks it at compile time.
    * @param options - Optional build options
    * @returns A UniversalPromptInstance with string and message representations
    * @throws Error with formatted validation message if data is invalid
@@ -170,5 +223,5 @@ export interface PromptComposition extends Readonly<PromptCompositionConfig> {
    *
    * console.log(prompt.asString());
    */
-  build(data: unknown, options?: BuildOptions): UniversalPromptInstance;
+  build(data: TInput, options?: BuildOptions): UniversalPromptInstance;
 }

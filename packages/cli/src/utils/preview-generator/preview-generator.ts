@@ -14,6 +14,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Narrows a schema shape entry to the members placeholder generation reads.
+ * Zod schemas are objects; each member is optional and checked where it is used.
+ */
+function isFieldLike(value: unknown): value is ZodFieldLike {
+  return isRecord(value);
+}
+
 function hasPlaceholder(value: unknown): boolean {
   if (typeof value === 'string') {
     return value.includes('{{') && value.includes('}}');
@@ -47,10 +55,8 @@ function buildObjectPlaceholder(
   }
 
   const nested: Record<string, unknown> = {};
-  for (const [key, childSchema] of Object.entries(schema.shape) as [
-    string,
-    ZodFieldLike | undefined,
-  ][]) {
+  for (const [key, child] of Object.entries(schema.shape)) {
+    const childSchema = isFieldLike(child) ? child : undefined;
     if (childSchema?.isOptional?.()) {
       continue;
     }
@@ -104,7 +110,10 @@ function applyMissingPlaceholders(
 
   for (const field of missingFields) {
     const fieldSchema = schema.shape[field];
-    nextData[field] = resolvePlaceholderValue(field, fieldSchema);
+    nextData[field] = resolvePlaceholderValue(
+      field,
+      isFieldLike(fieldSchema) ? fieldSchema : undefined,
+    );
   }
 
   return nextData;

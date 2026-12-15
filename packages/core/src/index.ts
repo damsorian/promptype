@@ -15,11 +15,14 @@ export type {
 
 // --- Export Component Feature ---
 export { createPromptComponent } from './component/index.js';
-export type { PromptComponent, PromptComponentConfig } from './component/index.js';
+export type { EmptyShape, PromptComponent, PromptComponentConfig } from './component/index.js';
 
 // --- Export Composition Feature ---
 export { createPromptComposition } from './composition/index.js';
 export type {
+  ComposableComponent,
+  InferredSchema,
+  InferredShape,
   PromptComposition,
   PromptCompositionConfig,
   WrapperStyle,

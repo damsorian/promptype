@@ -1,6 +1,11 @@
-import { z, ZodObject } from 'zod';
-import { PromptComposition, PromptCompositionConfig, WrapperStyle } from './composition.types.js';
-import { PromptComponent } from '../component/component.types.js';
+import { z, ZodObject, ZodRawShape } from 'zod';
+import {
+  ComposableComponent,
+  InferredSchema,
+  PromptComposition,
+  PromptCompositionConfig,
+  WrapperStyle,
+} from './composition.types.js';
 import {
   UniversalPromptInstance,
   ChatMessage,
@@ -84,7 +89,7 @@ function _applyWrapper(content: string, key: string, wrapperStyle: WrapperStyle)
  */
 function _validatePattern(
   compositionId: string,
-  compositionComponents: { key: string }[],
+  compositionComponents: readonly { key: string }[],
   pattern: CompositionPattern,
 ): void {
   const requiredKeys = pattern.components.map((c) => c.key);
@@ -124,9 +129,8 @@ function _validatePattern(
  * @returns Combined Zod schema object containing all component schema fields
  * @internal
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Return type must be generic to support heterogeneous component schemas
-function _inferSchema(components: PromptComponent<any>[]): ZodObject<any> {
-  let combinedSchema = z.object({});
+function _inferSchema(components: readonly ComposableComponent[]): ZodObject<ZodRawShape> {
+  let combinedSchema: ZodObject<ZodRawShape> = z.object({});
   const seenKeys = new Map<string, string>(); // key -> component.key
 
   for (const component of components) {
@@ -185,7 +189,10 @@ function _inferSchema(components: PromptComponent<any>[]): ZodObject<any> {
  * console.log(prompt.asString());
  * ```
  */
-export function createPromptComposition(config: PromptCompositionConfig): PromptComposition {
+export function createPromptComposition<
+  const TComponents extends readonly ComposableComponent[],
+  TSchema extends ZodObject<ZodRawShape> = InferredSchema<TComponents>,
+>(config: PromptCompositionConfig<TComponents, TSchema>): PromptComposition<z.input<TSchema>> {
   // --- Initial Validation and Schema Inference ---
   const {
     id,
@@ -222,7 +229,10 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
   }
 
   const inferredSchema = _inferSchema(components);
-  const finalSchema = augmentSchema ? augmentSchema(inferredSchema) : inferredSchema;
+  // _inferSchema builds at runtime the schema that InferredSchema<TComponents> describes
+  const finalSchema: ZodObject<ZodRawShape> = augmentSchema
+    ? augmentSchema(inferredSchema as InferredSchema<TComponents>)
+    : inferredSchema;
 
   // Private helper function for rendering components
   const renderComponents = (
@@ -276,7 +286,7 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
     });
 
   // --- Returned Object Implementation ---
-  const composition: PromptComposition = {
+  const composition: PromptComposition<z.input<TSchema>> = {
     id,
     components,
     pattern,
