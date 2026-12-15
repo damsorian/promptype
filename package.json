@@ -53,7 +53,7 @@
     "@lavamoat/allow-scripts": "5.1.1",
     "@lavamoat/preinstall-always-fail": "3.0.2",
     "@types/node": "22.20.8",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-prettier": "5.5.7",
@@ -61,7 +61,7 @@
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "lavamoat": {
     "allowScripts": {

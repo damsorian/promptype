@@ -49,10 +49,27 @@ Runtime validation with Zod still runs on every `build()`, for data that TypeScr
 - `prompt.asString()`
 - `prompt.asMessages()`
 
+## Components That Render Empty
+
+A component that renders an empty string is left out of the prompt: no separator, no wrapper and no message. Use it to omit a section when a value is absent:
+
+```typescript
+const noteComponent = createPromptComponent({
+  key: 'note',
+  schema: z.object({ note: z.string().optional() }),
+  template: ({ input }) => (input.note ? `Note: ${input.note}` : ''),
+});
+```
+
+- Only the empty string is skipped. Content with spaces or line breaks is kept as it is.
+- When every component renders empty, `asString()` returns `''` and `asMessages()` returns `[]`. With `messageRoles`, it is enough that every mapped component renders empty for `asMessages()` to return `[]`. Check for it before calling a model if that can happen.
+- The number of messages depends on the input, so find a message by its `role`, not by its position: if the system component renders empty, the first message is the next one. To make a section mandatory, reject empty values in the component schema (for example with `.trim().min(1)`).
+- Patterns check which components the composition has when it is created, not what they render.
+
 ## `asMessages()` Behavior
 
 - Without `messageRoles`, `asMessages()` returns one message:
-  `{ role: 'system', content: prompt.asString() }`
+  `{ role: 'system', content: prompt.asString() }`, or `[]` when the prompt is empty
 - With `messageRoles`, only mapped component keys are included as messages
 - `componentWrapper` is applied to both `asString()` and `asMessages()`
 
@@ -73,3 +90,5 @@ prompt.metadata.id;
 prompt.metadata.inputData;
 prompt.metadata.components;
 ```
+
+`metadata.components` has one entry per component of the composition, in order, including those left out of the prompt because they render empty.
