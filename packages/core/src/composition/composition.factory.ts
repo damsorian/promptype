@@ -44,7 +44,7 @@ function validateCompositionId(id: string): void {
 }
 
 /**
- * Applies a wrapper style to component content.
+ * Applies a wrapper style to component content. Empty content stays empty.
  * @param content The rendered component content
  * @param key The component key (used in wrapper formatting)
  * @param wrapperStyle The wrapper style to apply
@@ -52,7 +52,7 @@ function validateCompositionId(id: string): void {
  * @internal
  */
 function _applyWrapper(content: string, key: string, wrapperStyle: WrapperStyle): string {
-  if (wrapperStyle === 'none') {
+  if (content === '' || wrapperStyle === 'none') {
     return content;
   }
 
@@ -309,18 +309,23 @@ export function createPromptComposition<
 
       const componentsMetadata = _buildComponentsMetadata(renderedParts);
 
+      // Components that render empty stay in the metadata but add nothing to the prompt
+      const includedParts = renderedParts.filter((p) => p.renderedText !== '');
+
       // Join components with separator
-      const fullPromptText = renderedParts.map((p) => p.renderedText).join(separator);
+      const fullPromptText = includedParts.map((p) => p.renderedText).join(separator);
 
       // Intelligent asMessages() with messageRoles
       const getMessages = () => {
         if (!messageRoles) {
-          // Default: single system message
-          return [{ role: 'system' as const, content: fullPromptText }];
+          // Default: single system message, or none when there is nothing to send
+          return fullPromptText === ''
+            ? []
+            : [{ role: 'system' as const, content: fullPromptText }];
         }
 
         // Map each component to its role
-        return renderedParts.reduce<ChatMessage[]>((acc, p) => {
+        return includedParts.reduce<ChatMessage[]>((acc, p) => {
           const role = messageRoles[p.key];
           if (role) {
             acc.push({ role, content: p.renderedText });

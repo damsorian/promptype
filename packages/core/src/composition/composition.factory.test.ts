@@ -142,6 +142,7 @@ describe('createPromptComposition', () => {
 
       const prompt = composition.build({});
       expect(prompt.asString()).toBe('');
+      expect(prompt.asMessages()).toEqual([]);
       expect(prompt.metadata.components).toHaveLength(0);
     });
 
@@ -223,28 +224,146 @@ describe('createPromptComposition', () => {
       expect(messages).toHaveLength(0); // No messages since all filtered
     });
 
-    it('should handle component that renders empty string', () => {
-      const emptyComponent = createPromptComponent({
-        key: 'empty',
-        schema: z.object({ name: z.string() }),
-        template: () => '', // Always returns empty
+    describe('components that render empty', () => {
+      const noteComponent = createPromptComponent({
+        key: 'note',
+        schema: z.object({ note: z.string().optional() }),
+        template: ({ input }) => input.note ?? '',
+      });
+      const hintComponent = createPromptComponent({
+        key: 'hint',
+        schema: z.object({ hint: z.string().optional().default('') }),
+        template: '{{hint}}',
       });
 
-      const composition = createPromptComposition({
-        id: 'empty-render',
-        components: [emptyComponent, userComponent],
+      it.each([
+        { position: 'first', components: [noteComponent, userComponent, taskComponent] },
+        { position: 'middle', components: [userComponent, noteComponent, taskComponent] },
+        { position: 'last', components: [userComponent, taskComponent, noteComponent] },
+      ])('should leave out the $position component without a separator', ({ components }) => {
+        const composition = createPromptComposition({ id: 'empty-render', components });
+
+        const prompt = composition.build({ role: 'assistant', task: 'help' });
+
+        const expected = 'You are a assistant.\nTask: help';
+        expect(prompt.asString()).toBe(expected);
+        expect(prompt.asMessages()).toEqual([{ role: 'system', content: expected }]);
       });
 
-      const prompt = composition.build({ name: 'test', role: 'assistant' });
-      const text = prompt.asString();
+      it.each([
+        { name: 'xml', wrapper: 'xml', expected: '<task>\nTask: help\n</task>' },
+        { name: 'markdown', wrapper: 'markdown', expected: '## Task\nTask: help' },
+        { name: 'brackets', wrapper: 'brackets', expected: '[TASK]\nTask: help\n[/TASK]' },
+        {
+          name: 'custom',
+          wrapper: { before: (key: string) => `--${key}--` },
+          expected: '--task--Task: help',
+        },
+      ] as const)('should not add the $name wrapper', ({ wrapper, expected }) => {
+        const composition = createPromptComposition({
+          id: 'empty-wrapper',
+          components: [noteComponent, taskComponent],
+          componentWrapper: wrapper,
+        });
 
-      // Should contain second component but first is empty
-      expect(text).toContain('assistant');
-      expect(text).toMatch(/^\n/); // Starts with separator since first is empty
+        expect(composition.build({ task: 'help' }).asString()).toBe(expected);
+      });
 
-      // Metadata should still track empty component
-      expect(prompt.metadata.components).toHaveLength(2);
-      expect(prompt.metadata.components[0].key).toBe('empty');
+      it('should not create a message with messageRoles', () => {
+        const composition = createPromptComposition({
+          id: 'empty-message',
+          components: [userComponent, noteComponent, taskComponent],
+          componentWrapper: 'xml',
+          messageRoles: { role: 'system', note: 'user', task: 'user' },
+        });
+
+        const prompt = composition.build({ role: 'assistant', task: 'help' });
+
+        expect(prompt.asMessages()).toEqual([
+          { role: 'system', content: '<role>\nYou are a assistant.\n</role>' },
+          { role: 'user', content: '<task>\nTask: help\n</task>' },
+        ]);
+      });
+
+      it('should return no messages when only unmapped components have content', () => {
+        const composition = createPromptComposition({
+          id: 'mapped-empty',
+          components: [noteComponent, taskComponent],
+          messageRoles: { note: 'system' },
+        });
+
+        const prompt = composition.build({ task: 'help' });
+
+        expect(prompt.asString()).toBe('Task: help');
+        expect(prompt.asMessages()).toEqual([]);
+      });
+
+      it.each([
+        { name: 'without messageRoles', messageRoles: undefined },
+        { name: 'with messageRoles', messageRoles: { note: 'system', hint: 'user' } },
+      ] as const)(
+        'should return no text and no messages when all are empty, $name',
+        ({ messageRoles }) => {
+          const composition = createPromptComposition({
+            id: 'all-empty',
+            components: [noteComponent, hintComponent],
+            componentWrapper: 'xml',
+            messageRoles,
+          });
+
+          const prompt = composition.build({});
+
+          expect(prompt.asString()).toBe('');
+          expect(prompt.asMessages()).toEqual([]);
+        },
+      );
+
+      it.each([' ', '\n'])('should keep whitespace-only content %j', (note) => {
+        const composition = createPromptComposition({
+          id: 'whitespace-render',
+          components: [noteComponent, taskComponent],
+        });
+
+        expect(composition.build({ note, task: 'help' }).asString()).toBe(`${note}\nTask: help`);
+      });
+
+      it('should keep every component and its optimization in the metadata', () => {
+        const usersComponent = createPromptComponent({
+          key: 'users',
+          schema: z.object({ users: z.array(z.object({ id: z.number() })) }),
+          template: () => '',
+          optimizer: { toon: true },
+        });
+        const composition = createPromptComposition({
+          id: 'empty-metadata',
+          components: [usersComponent, taskComponent],
+        });
+
+        const prompt = composition.build({ users: [{ id: 1 }], task: 'help' });
+
+        expect(prompt.asString()).toBe('Task: help');
+        expect(prompt.metadata.components).toEqual([
+          { key: 'users', optimization: { keysOptimized: ['users'] } },
+          { key: 'task' },
+        ]);
+      });
+
+      it('should build when a component required by the pattern renders empty', () => {
+        const composition = createPromptComposition({
+          id: 'empty-pattern',
+          components: [noteComponent, taskComponent],
+          pattern: createCompositionPattern({
+            id: 'NOTE_TASK',
+            description: 'Note and task',
+            components: [
+              { key: 'note', description: 'Note' },
+              { key: 'task', description: 'Task' },
+            ],
+          }),
+        });
+
+        expect(composition.build({ task: 'help' }).asString()).toBe('Task: help');
+      });
     });
 
     it('should handle single component without separator', () => {
