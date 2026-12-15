@@ -68,10 +68,18 @@ function _renderSimpleTemplate(
       value = '';
     } else if (typeof rawValue === 'object') {
       value = JSON.stringify(rawValue);
+    } else if (
+      typeof rawValue === 'string' ||
+      typeof rawValue === 'number' ||
+      typeof rawValue === 'boolean' ||
+      typeof rawValue === 'bigint'
+    ) {
+      value = String(rawValue);
+    } else if (typeof rawValue === 'symbol') {
+      value = rawValue.toString();
     } else {
-      // At this point, rawValue is string | number | boolean | symbol | bigint
-      // Safe to convert to string without Object stringification
-      value = String(rawValue as string | number | boolean);
+      // Functions have no meaningful text form in a prompt
+      value = '';
     }
     result = result.replace(inputRegex, value);
     result = result.replace(simpleRegex, value);

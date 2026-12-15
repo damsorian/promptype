@@ -614,6 +614,25 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toBe('Name: Test, Description: ');
     });
 
+    it('should render bigint and symbol values as text and function values as empty', () => {
+      const component = createPromptComponent({
+        key: 'special-values',
+        schema: z.object({
+          count: z.bigint(),
+          marker: z.symbol(),
+          callback: z.custom<() => string>((value) => typeof value === 'function'),
+        }),
+        template: 'Count: {{count}}, Marker: {{marker}}, Callback: [{{callback}}]',
+      });
+
+      const result = component.render({
+        count: 10n,
+        marker: Symbol('tag'),
+        callback: () => 'secret source',
+      });
+      expect(result.content).toBe('Count: 10, Marker: Symbol(tag), Callback: []');
+    });
+
     it("should render boolean false as 'false' string", () => {
       const component = createPromptComponent({
         key: 'boolean-false',

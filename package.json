@@ -54,25 +54,25 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
-    "@lavamoat/allow-scripts": "5.1.0",
-    "@lavamoat/preinstall-always-fail": "3.0.0",
-    "@types/node": "25.3.2",
+    "@lavamoat/allow-scripts": "5.1.1",
+    "@lavamoat/preinstall-always-fail": "3.0.2",
+    "@types/node": "22.20.8",
     "@vitest/coverage-v8": "4.1.12",
-    "eslint": "10.7.0",
-    "eslint-config-prettier": "10.1.8",
-    "eslint-plugin-prettier": "5.5.6",
-    "globals": "17.7.0",
-    "prettier": "3.8.1",
-    "simple-git-hooks": "2.13.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-prettier": "5.5.7",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "simple-git-hooks": "2.14.0",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.56.1",
+    "typescript-eslint": "8.75.0",
     "vitest": "4.1.12"
   },
   "lavamoat": {
     "allowScripts": {
-      "@lavamoat/preinstall-always-fail#3.0.0": false,
-      "simple-git-hooks#2.13.1": false,
-      "vitest>vite>tsx>esbuild#0.28.1": false
+      "vitest>vite>tsx>esbuild#0.28.1": false,
+      "@lavamoat/preinstall-always-fail#3.0.2": false,
+      "simple-git-hooks#2.14.0": false
     }
   }
 }

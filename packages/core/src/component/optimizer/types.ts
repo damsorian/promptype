@@ -9,11 +9,11 @@ export interface OptimizerConfig {
    * Enable TOON (Token-Oriented Object Notation) encoding
    * Reduces tokens by 30-60% for arrays of objects
    *
-   * - `true`: Uses TOON defaults (comma delimiter, 2-space indent, no key folding)
-   * - `EncodeOptions`: Custom TOON configuration (delimiter, indent, keyFolding, etc.)
+   * - `true`: Uses TOON defaults (comma delimiter, 2-space indent)
+   * - `EncodeOptions`: Custom TOON configuration (`delimiter`, `indentSize`, `replacer`)
    *
    * @throws {TypeError} If EncodeOptions contains invalid configuration values
-   * @throws {RangeError} If indent is negative or delimiter is empty string
+   * @throws {RangeError} If indentSize is negative or delimiter is empty string
    *
    * @see https://github.com/toon-format/toon
    * @see {@link EncodeOptions} TOON configuration options
@@ -27,8 +27,7 @@ export interface OptimizerConfig {
    * optimizer: {
    *   toon: {
    *     delimiter: '\t',
-   *     indent: 0,
-   *     keyFolding: 'safe'
+   *     indentSize: 4
    *   }
    * }
    */
