@@ -1,8 +1,8 @@
 import { createCompositionPattern } from './composition-pattern.factory.js';
 
 /**
- * RACE pattern: Role, Action, Context, Examples.
- * A popular prompt engineering pattern for structured prompts.
+ * RACE pattern: Role, Action, Context, Expectation.
+ * For a task with background information and a clear expected result.
  *
  * @example
  * ```typescript
@@ -10,14 +10,15 @@ import { createCompositionPattern } from './composition-pattern.factory.js';
  *
  * const composition = createPromptComposition({
  *   id: 'customer-support',
- *   components: [roleComp, actionComp, contextComp, examplesComp],
+ *   components: [roleComp, actionComp, contextComp, expectationComp],
  *   pattern: RACE_PATTERN // Validates structure and order
  * });
  * ```
  */
 export const RACE_PATTERN = createCompositionPattern({
   id: 'race',
-  description: 'Role, Action, Context, Examples - A structured pattern for clear task definition',
+  description:
+    'Role, Action, Context, Expectation - A task with background and a clear expected result',
   components: [
     {
       key: 'role',
@@ -32,8 +33,8 @@ export const RACE_PATTERN = createCompositionPattern({
       description: 'Provide relevant background information',
     },
     {
-      key: 'examples',
-      description: 'Few-shot examples showing input/output pairs',
+      key: 'expectation',
+      description: 'What a good result looks like',
     },
   ],
 });
@@ -87,7 +88,7 @@ export const COSTAR_PATTERN = createCompositionPattern({
 
 /**
  * Chain-of-Thought pattern for step-by-step reasoning.
- * Encourages transparency in problem-solving by breaking down complex tasks.
+ * For models without built-in reasoning. Reasoning models already think step by step on their own.
  *
  * @example
  * ```typescript
@@ -154,35 +155,120 @@ export const FEW_SHOT_PATTERN = createCompositionPattern({
 });
 
 /**
- * ReAct pattern: Reasoning + Acting.
- * Combines reasoning traces with task-specific actions in an interleaved manner.
+ * RTF pattern: Role, Task, Format.
+ * The shortest structure, for everyday and well-defined tasks.
  *
  * @example
  * ```typescript
- * import { createPromptComposition, COMPOSITION_REACT_PATTERN } from 'promptype';
+ * import { createPromptComposition, RTF_PATTERN } from 'promptype';
  *
  * const composition = createPromptComposition({
- *   id: 'research-agent',
- *   components: [thoughtComp, actionComp, observationComp],
- *   pattern: COMPOSITION_REACT_PATTERN
+ *   id: 'release-summary',
+ *   components: [roleComp, taskComp, formatComp],
+ *   pattern: RTF_PATTERN
  * });
  * ```
  */
-export const REACT_PATTERN = createCompositionPattern({
-  id: 'react',
-  description: 'Reasoning + Acting - Interleave reasoning and action steps',
+export const RTF_PATTERN = createCompositionPattern({
+  id: 'rtf',
+  description: 'Role, Task, Format - Everyday and well-defined tasks',
   components: [
     {
-      key: 'thought',
-      description: 'Reasoning step: what to think about',
+      key: 'role',
+      description: 'Who the model acts as',
     },
     {
-      key: 'action',
-      description: 'Action step: what to do',
+      key: 'task',
+      description: 'What to do',
     },
     {
-      key: 'observation',
-      description: 'Observation step: what was observed',
+      key: 'format',
+      description: 'Shape of the response (e.g., JSON, table, three bullet points)',
+    },
+  ],
+});
+
+/**
+ * RISEN pattern: Role, Instructions, Steps, End goal, Narrowing.
+ * For tasks with a known procedure and limits. The steps are text inside the prompt: Promptype does not run them.
+ *
+ * @example
+ * ```typescript
+ * import { createPromptComposition, RISEN_PATTERN } from 'promptype';
+ *
+ * const composition = createPromptComposition({
+ *   id: 'contract-review',
+ *   components: [roleComp, instructionsComp, stepsComp, endGoalComp, narrowingComp],
+ *   pattern: RISEN_PATTERN
+ * });
+ * ```
+ */
+export const RISEN_PATTERN = createCompositionPattern({
+  id: 'risen',
+  description: 'Role, Instructions, Steps, End goal, Narrowing - Tasks with a procedure and limits',
+  components: [
+    {
+      key: 'role',
+      description: 'Who the model acts as',
+    },
+    {
+      key: 'instructions',
+      description: 'What to do',
+    },
+    {
+      key: 'steps',
+      description: 'Steps to follow, in order',
+    },
+    {
+      key: 'endGoal',
+      description: 'What the result is for',
+    },
+    {
+      key: 'narrowing',
+      description: 'Limits, such as scope, length or what to leave out',
+    },
+  ],
+});
+
+/**
+ * CRISPE pattern: Capacity and role, Insight, Statement, Personality, Experiment.
+ * For exploring several options in one response.
+ *
+ * @example
+ * ```typescript
+ * import { createPromptComposition, CRISPE_PATTERN } from 'promptype';
+ *
+ * const composition = createPromptComposition({
+ *   id: 'product-names',
+ *   components: [capacityComp, insightComp, statementComp, personalityComp, experimentComp],
+ *   pattern: CRISPE_PATTERN
+ * });
+ * ```
+ */
+export const CRISPE_PATTERN = createCompositionPattern({
+  id: 'crispe',
+  description:
+    'Capacity and role, Insight, Statement, Personality, Experiment - Exploring several options',
+  components: [
+    {
+      key: 'capacity',
+      description: 'Who the model acts as and what it knows',
+    },
+    {
+      key: 'insight',
+      description: 'Background information',
+    },
+    {
+      key: 'statement',
+      description: 'What to do',
+    },
+    {
+      key: 'personality',
+      description: 'Voice of the response',
+    },
+    {
+      key: 'experiment',
+      description: 'How many options to give and how they differ',
     },
   ],
 });
@@ -190,11 +276,13 @@ export const REACT_PATTERN = createCompositionPattern({
 /**
  * Collection of all prebuilt composition patterns.
  *
- * @property RACE - Role, Action, Context, Examples pattern
+ * @property RACE - Role, Action, Context, Expectation pattern
  * @property COSTAR - Context, Objective, Style, Tone, Audience, Response pattern
  * @property CHAIN_OF_THOUGHT - Step-by-step reasoning pattern
  * @property FEW_SHOT - Examples-based learning pattern
- * @property REACT - Reasoning + Acting interleaved pattern
+ * @property RTF - Role, Task, Format pattern
+ * @property RISEN - Role, Instructions, Steps, End goal, Narrowing pattern
+ * @property CRISPE - Capacity and role, Insight, Statement, Personality, Experiment pattern
  *
  * @example
  * ```typescript
@@ -209,7 +297,9 @@ export const PREBUILT_PATTERNS = Object.freeze({
   COSTAR: COSTAR_PATTERN,
   CHAIN_OF_THOUGHT: CHAIN_OF_THOUGHT_PATTERN,
   FEW_SHOT: FEW_SHOT_PATTERN,
-  REACT: REACT_PATTERN,
+  RTF: RTF_PATTERN,
+  RISEN: RISEN_PATTERN,
+  CRISPE: CRISPE_PATTERN,
 });
 
 /**

@@ -23,4 +23,4 @@ const text = await ask(draft.build({ topic }).asString());
 const result = await ask(refine.build({ text }).asString());
 ```
 
-If you used the history or the progress, keep them in your code or in the workflow of your framework. `CHAIN_OF_THOUGHT_PATTERN` and `COMPOSITION_REACT_PATTERN` are composition patterns and stay.
+If you used the history or the progress, keep them in your code or in the workflow of your framework. `CHAIN_OF_THOUGHT_PATTERN` is a composition pattern and stays.
