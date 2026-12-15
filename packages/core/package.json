@@ -1,7 +1,7 @@
 {
   "name": "promptype",
   "version": "1.0.0",
-  "description": "A powerful and type-safe prompt engineering framework for TypeScript",
+  "description": "Build LLM prompts from typed, reusable components",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
