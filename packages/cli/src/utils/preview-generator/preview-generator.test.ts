@@ -47,7 +47,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-              metadata: { estimatedTokens: 10 },
             })),
           },
           fixtures: {
@@ -160,7 +159,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Required: ${data.required}`,
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -176,88 +174,6 @@ describe('generatePreviews', () => {
       expect(content).toContain('✓ required (required)');
       expect(content).toContain('○ optional (optional)');
       expect(content).toContain('→ not provided');
-    });
-
-    it('should show estimated tokens only for complete fixtures', async () => {
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const fullContent = mockWriteFile.mock.calls[0]?.[1] as string;
-      const partialContent = mockWriteFile.mock.calls[1]?.[1] as string;
-
-      expect(fullContent).toContain('Fixture: complete');
-      expect(fullContent).toContain('Estimated Tokens: 10');
-
-      expect(partialContent).toContain('Fixture: partial');
-      expect(partialContent).not.toContain('Estimated Tokens:');
-    });
-
-    it('should include estimated input cost block for complete fixtures with pricing', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'priced-comp',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-              metadata: { estimatedTokens: data.field1 === '' && data.field2 === '' ? 4 : 10 },
-            })),
-          },
-          fixtures: {
-            complete: { field1: 'value1', field2: 'value2' },
-          },
-          cost: {
-            inputTokenPrice: 0.000005,
-            outputTokenPrice: 0.000015,
-            currency: 'USD',
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0][1] as string;
-      expect(content).toContain('Estimated Input Cost:');
-      expect(content).toContain('Input Pricing: $5.00 / 1M tokens ($0.000005/token)');
-      expect(content).toContain('Static: 4 tokens / $0.000020');
-      expect(content).toContain('Dynamic: 6 tokens / $0.000030');
-      expect(content).toContain('Total: 10 tokens / $0.000050');
-      expect(content).not.toContain('Estimated Tokens: 10');
-    });
-
-    it('should not include estimated input cost block for partial fixtures even with pricing', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'priced-partial',
-            schema: z.object({
-              field1: z.string(),
-              field2: z.string(),
-            }),
-            build: vi.fn((data) => ({
-              asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-              metadata: { estimatedTokens: 8 },
-            })),
-          },
-          fixtures: {
-            partial: { field1: 'value1' },
-          },
-          cost: {
-            inputTokenPrice: 0.000005,
-            outputTokenPrice: 0.000015,
-            currency: 'USD',
-          },
-        },
-      ]);
-
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      const content = mockWriteFile.mock.calls[0][1] as string;
-      expect(content).toContain('Fixture: partial');
-      expect(content).not.toContain('Estimated Input Cost:');
-      expect(content).not.toContain('Estimated Tokens:');
     });
 
     it('should inject placeholders for missing required fields', async () => {
@@ -278,7 +194,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Name: ${data.name}, Desc: ${data.description}`,
-              metadata: { estimatedTokens: 8 },
             })),
           },
           fixtures: {
@@ -304,7 +219,6 @@ describe('generatePreviews', () => {
             schema: z.object({}), // Empty schema - no fields
             build: vi.fn(() => ({
               asString: () => 'Static content',
-              metadata: { estimatedTokens: 2 },
             })),
           },
           fixtures: {
@@ -320,7 +234,6 @@ describe('generatePreviews', () => {
       expect(content).toContain('Composition ID: no-schema');
       expect(content).toContain('Fixture: empty');
       expect(content).not.toContain('Schema Fields:'); // No fields section
-      expect(content).toContain('Estimated Tokens: 2');
     });
   });
 
@@ -375,7 +288,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn(() => ({
               asString: () => `Field1: {{field1}}, Field2: {{field2}}`,
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {},
@@ -405,7 +317,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn(() => ({
               asString: () => `Name: {{name}}`,
-              metadata: { estimatedTokens: 3 },
             })),
           },
           fixtures: undefined,
@@ -495,7 +406,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Field1: ${data.field1}, Field2: ${data.field2}`,
-              metadata: { estimatedTokens: 10 },
             })),
           },
           fixtures: {
@@ -521,7 +431,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Field1: ${data.field1}`,
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -551,7 +460,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Simple: ${data.simple}, Inner: ${data.nested.inner}`,
-              metadata: { estimatedTokens: 12 },
             })),
           },
           fixtures: {
@@ -582,7 +490,6 @@ describe('generatePreviews', () => {
             }),
             build: vi.fn((data) => ({
               asString: () => `Name: ${data.name}, Tags: ${data.tags.join(', ')}`,
-              metadata: { estimatedTokens: 15 },
             })),
           },
           fixtures: {
@@ -603,55 +510,7 @@ describe('generatePreviews', () => {
     });
   });
 
-  describe('edge cases - token counts', () => {
-    it('should handle token count of 0', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'zero-tokens',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => '',
-              metadata: { estimatedTokens: 0 },
-            })),
-          },
-          fixtures: {
-            test: { field: 'value' },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0][1] as string;
-      expect(content).toContain('Estimated Tokens: 0');
-    });
-
-    it('should handle very large token count', async () => {
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'large-tokens',
-            schema: z.object({ field: z.string() }),
-            build: vi.fn(() => ({
-              asString: () => 'a'.repeat(50000),
-              metadata: { estimatedTokens: 15000 },
-            })),
-          },
-          fixtures: {
-            test: { field: 'value' },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0][1] as string;
-      expect(content).toContain('Estimated Tokens: 15000');
-    });
-
+  describe('edge cases - rendered content', () => {
     it('should handle empty rendered content', async () => {
       mockRegistry.getCompositions.mockReturnValue([
         {
@@ -660,7 +519,6 @@ describe('generatePreviews', () => {
             schema: z.object({ field: z.string() }),
             build: vi.fn(() => ({
               asString: () => '',
-              metadata: { estimatedTokens: 0 },
             })),
           },
           fixtures: {
@@ -689,7 +547,6 @@ describe('generatePreviews', () => {
             schema: z.object({ field: z.string() }),
             build: vi.fn(() => ({
               asString: () => 'test content',
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -717,7 +574,6 @@ describe('generatePreviews', () => {
             schema: z.object({ field: z.string() }),
             build: vi.fn(() => ({
               asString: () => 'test content',
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -744,7 +600,6 @@ describe('generatePreviews', () => {
             schema: z.object({ field: z.string() }),
             build: vi.fn(() => ({
               asString: () => 'content 1',
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -757,7 +612,6 @@ describe('generatePreviews', () => {
             schema: z.object({ field: z.string() }),
             build: vi.fn(() => ({
               asString: () => 'content 2',
-              metadata: { estimatedTokens: 5 },
             })),
           },
           fixtures: {
@@ -917,96 +771,6 @@ describe('generatePreviews', () => {
           reject: '{{reject}}',
         }),
       );
-    });
-
-    it('should hit static value branches and recover when static build fails', async () => {
-      const stringField = {
-        isOptional: () => false,
-        safeParse: (value: unknown) => ({ success: typeof value === 'string' }),
-      };
-      const enumField = {
-        isOptional: () => false,
-        options: ['safe'],
-        safeParse: (value: unknown) => ({ success: value === 'safe' }),
-      };
-      const literalField = {
-        isOptional: () => false,
-        value: 'audit',
-        safeParse: (value: unknown) => ({ success: value === 'audit' }),
-      };
-      const objectField = {
-        isOptional: () => false,
-        shape: {
-          inner: stringField,
-          optionalInner: {
-            isOptional: () => true,
-            safeParse: () => ({ success: true }),
-          },
-        },
-        safeParse: (value: unknown) => ({
-          success:
-            typeof value === 'object' &&
-            value !== null &&
-            !Array.isArray(value) &&
-            typeof (value as Record<string, unknown>).inner === 'string',
-        }),
-      };
-      const alwaysFalseField = {
-        isOptional: () => false,
-        safeParse: () => ({ success: false }),
-      };
-
-      const buildSpy = vi.fn((data: Record<string, unknown>) => {
-        const isStaticPayload =
-          data.mode === 'safe' &&
-          data.kind === 'audit' &&
-          data.fallback === '' &&
-          typeof data.profile === 'object' &&
-          data.profile !== null &&
-          (data.profile as Record<string, unknown>).inner === '';
-
-        if (isStaticPayload) {
-          throw new Error('static build failed');
-        }
-
-        return {
-          asString: () => 'ok',
-          metadata: { estimatedTokens: 10 },
-        };
-      });
-
-      mockRegistry.getCompositions.mockReturnValue([
-        {
-          composition: {
-            id: 'static-branches',
-            schema: {
-              shape: {
-                role: stringField,
-                mode: enumField,
-                kind: literalField,
-                profile: objectField,
-                fallback: alwaysFalseField,
-              },
-            },
-            build: buildSpy,
-          },
-          fixtures: {
-            complete: {
-              role: 'assistant',
-              mode: 'safe',
-              kind: 'audit',
-              profile: { inner: 'value' },
-              fallback: 'input',
-            },
-          },
-        },
-      ]);
-
-      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
-
-      expect(stats.totalBuilds).toBe(1);
-      expect(buildSpy).toHaveBeenCalledTimes(2);
-      expect(mockWriteFile).toHaveBeenCalledTimes(1);
     });
 
     it('should log complete fixture build errors through logger.error', async () => {

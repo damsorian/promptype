@@ -40,7 +40,6 @@ const promptDef = createPromptComposition({
 const prompt = promptDef.build({ role: 'analyst', task: 'review this report' });
 
 console.log(prompt.asString());
-console.log(prompt.metadata.estimatedTokens);
 ```
 
 ## CLI Quick Start

@@ -2,12 +2,12 @@ import type { EncodeOptions } from '@toon-format/toon';
 
 /**
  * Optimizer configuration for prompt components
- * Enables token-efficient serialization of structured data
+ * Enables compact serialization of structured data
  */
 export interface OptimizerConfig {
   /**
    * Enable TOON (Token-Oriented Object Notation) encoding
-   * Reduces tokens by 30-60% for arrays of objects
+   * A more compact format than JSON for arrays of objects and nested objects
    *
    * - `true`: Uses TOON defaults (comma delimiter, 2-space indent)
    * - `EncodeOptions`: Custom TOON configuration (`delimiter`, `indentSize`, `replacer`)
@@ -38,37 +38,9 @@ export interface OptimizerConfig {
  * Optimization metadata tracked per component
  *
  * @example
- * // Typical optimization result
- * {
- *   originalTokens: 1000,
- *   optimizedTokens: 450,
- *   reduction: 55.0,
- *   keysOptimized: ['users', 'products']
- * }
+ * { keysOptimized: ['users', 'products'] }
  */
 export interface OptimizationMetadata {
-  /**
-   * Original token count before optimization
-   *
-   * @minimum 0
-   */
-  originalTokens: number;
-
-  /**
-   * Token count after optimization
-   *
-   * @minimum 0
-   */
-  optimizedTokens: number;
-
-  /**
-   * Percentage reduction in tokens (0-100)
-   *
-   * @minimum 0
-   * @maximum 100
-   */
-  reduction: number;
-
   /**
    * Keys from input object that were optimized
    * Empty array if no optimization occurred
@@ -87,12 +59,7 @@ export interface OptimizationMetadata {
  * const result: OptimizationResult<typeof input> = {
  *   original: input,
  *   optimized: { users: "[1]{id,name}:\n  1,Alice" },
- *   metadata: {
- *     originalTokens: 50,
- *     optimizedTokens: 20,
- *     reduction: 60.0,
- *     keysOptimized: ['users']
- *   }
+ *   metadata: { keysOptimized: ['users'] }
  * }
  */
 export interface OptimizationResult<T extends Record<string, unknown>> {
@@ -111,7 +78,7 @@ export interface OptimizationResult<T extends Record<string, unknown>> {
 
   /**
    * Optimization metadata
-   * Contains token counts and reduction percentage
+   * Lists which keys were optimized
    */
   metadata: OptimizationMetadata;
 }

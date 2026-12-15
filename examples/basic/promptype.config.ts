@@ -10,11 +10,6 @@ import { codeReview } from './src/compositions/code-review.ts';
 import { simplePrompt } from './src/compositions/simple-prompt.ts';
 
 export default new Promptype({
-  defaultCost: {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD',
-  },
   compositions: [
     // CASE 1: Complete fixture (all required fields provided)
     {

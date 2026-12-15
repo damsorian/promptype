@@ -11,7 +11,6 @@ export type {
   UniversalPromptInstance,
   BuildOptions,
   ComponentMetadata,
-  CostConfig,
 } from './utils/index.js';
 
 // --- Export Component Feature ---
@@ -67,4 +66,4 @@ export { Promptype } from './registry/index.js';
 export type { PromptypeConfig, CompositionEntry, CompositionInput } from './registry/index.js';
 
 // --- Export Core Utilities ---
-export { formatValidationError, countTokens } from './utils/index.js';
+export { formatValidationError } from './utils/index.js';

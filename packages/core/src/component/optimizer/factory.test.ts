@@ -76,7 +76,8 @@ describe('optimizeInput', () => {
     expect(result.original).toEqual(input);
     expect(result.optimized.users).toBeDefined();
     expect(result.optimized.users).toContain('[2]{id,name,role}');
-    expect(result.metadata.keysOptimized).toEqual(['users']);
+    // Exact shape: no token metrics in optimization metadata
+    expect(result.metadata).toEqual({ keysOptimized: ['users'] });
   });
 
   it('should optimize nested objects with TOON', () => {
@@ -183,24 +184,7 @@ describe('optimizeInput', () => {
     });
   });
 
-  it('should calculate token reduction metadata', () => {
-    const input = {
-      users: [
-        { id: 1, name: 'Alice' },
-        { id: 2, name: 'Bob' },
-      ],
-    };
-    const config: OptimizerConfig = { toon: true };
-
-    const result = optimizeInput(input, config);
-
-    expect(result.metadata.originalTokens).toBeGreaterThan(0);
-    expect(result.metadata.optimizedTokens).toBeGreaterThan(0);
-    expect(result.metadata.reduction).toBeGreaterThanOrEqual(0);
-    expect(result.metadata.reduction).toBeLessThanOrEqual(100);
-  });
-
-  it('should return zero reduction when no keys are optimized', () => {
+  it('should return no optimized keys when no values are optimizable', () => {
     const input = {
       name: 'Alice',
       age: 30,
@@ -209,7 +193,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.metadata.reduction).toBe(0);
     expect(result.metadata.keysOptimized).toEqual([]);
   });
 
@@ -222,7 +205,6 @@ describe('optimizeInput', () => {
     expect(result.original).toEqual({});
     expect(result.optimized).toEqual({});
     expect(result.metadata.keysOptimized).toEqual([]);
-    expect(result.metadata.reduction).toBe(0);
   });
 
   it('should not optimize when toon is false', () => {

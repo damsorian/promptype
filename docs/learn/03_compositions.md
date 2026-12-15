@@ -52,7 +52,6 @@ const prompt = composition.build(data, {
 
 ```typescript
 prompt.metadata.id;
-prompt.metadata.estimatedTokens;
 prompt.metadata.inputData;
 prompt.metadata.components;
 ```

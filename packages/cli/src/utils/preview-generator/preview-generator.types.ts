@@ -2,7 +2,6 @@
  * Preview generator type definitions.
  */
 
-import type { CostConfig } from 'promptype';
 import type { analyzeFixtureStatus } from '../fixture-analyzer/index.js';
 
 export interface ZodFieldLike {
@@ -23,10 +22,8 @@ export interface BuildTarget {
     schema: Parameters<typeof analyzeFixtureStatus>[0];
     build: (data: Record<string, unknown>) => {
       asString: () => string;
-      metadata: { estimatedTokens: number };
     };
   };
   name: string;
   data: Record<string, unknown>;
-  cost?: CostConfig;
 }

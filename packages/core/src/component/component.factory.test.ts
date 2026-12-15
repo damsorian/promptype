@@ -559,11 +559,8 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         ],
       });
 
-      expect(result.metadata.optimization).toBeDefined();
-      expect(result.metadata.optimization?.keysOptimized).toEqual(['users']);
-      expect(result.metadata.optimization?.originalTokens).toBeGreaterThan(0);
-      expect(result.metadata.optimization?.optimizedTokens).toBeGreaterThan(0);
-      expect(result.metadata.optimization?.reduction).toBeGreaterThan(0);
+      // Exact shape: no token metrics in optimization metadata
+      expect(result.metadata.optimization).toEqual({ keysOptimized: ['users'] });
     });
 
     it('should not include optimization metadata when optimizer is not configured', () => {
@@ -595,7 +592,6 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
 
       expect(result.metadata.optimization).toBeDefined();
       expect(result.metadata.optimization?.keysOptimized).toEqual([]);
-      expect(result.metadata.optimization?.reduction).toBe(0);
     });
   });
 

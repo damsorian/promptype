@@ -24,47 +24,6 @@ export interface ChatMessage {
 }
 
 /**
- * Token pricing configuration for cost tracking.
- *
- * @property inputTokenPrice - Price per input token (required)
- * @property outputTokenPrice - Price per output token (optional)
- * @property currency - Currency code (always "USD")
- *
- * @remarks
- * Thinking/reasoning tokens (e.g., GPT-o1, Gemini Thinking) are billed
- * as output tokens by all providers. Include them in `outputTokenPrice`.
- *
- * For current pricing, refer to official provider documentation:
- * - OpenAI: https://openai.com/api/pricing/
- * - Anthropic: https://www.anthropic.com/pricing
- * - Google: https://ai.google.dev/pricing
- *
- * @example
- * ```typescript
- * import type { CostConfig } from "promptype";
- *
- * // GPT-4o pricing (check OpenAI for current rates)
- * const gpt4o: CostConfig = {
- *   inputTokenPrice: 0.0000025,  // $2.50 / 1M tokens
- *   outputTokenPrice: 0.00001,   // $10 / 1M tokens
- *   currency: "USD"
- * };
- *
- * // Claude 3.5 Sonnet (check Anthropic for current rates)
- * const claude: CostConfig = {
- *   inputTokenPrice: 0.000003,   // $3 / 1M tokens
- *   outputTokenPrice: 0.000015,  // $15 / 1M tokens
- *   currency: "USD"
- * };
- * ```
- */
-export interface CostConfig {
-  inputTokenPrice: number;
-  outputTokenPrice?: number;
-  currency: 'USD';
-}
-
-/**
  * Build options for prompt composition rendering.
  *
  * @property context - Optional runtime context propagated to all components
@@ -84,12 +43,10 @@ export interface BuildOptions {
  * Metadata about a single component's rendering.
  *
  * @property key - The semantic key of the component
- * @property estimatedTokens - Estimated number of input tokens for this component
- * @property optimization - Optimization statistics (if optimizer configured)
+ * @property optimization - Optimization details (if optimizer configured)
  */
 export interface ComponentMetadata {
   key: string;
-  estimatedTokens: number;
   optimization?: OptimizationMetadata;
 }
 
@@ -99,7 +56,7 @@ export interface ComponentMetadata {
  * @remarks
  * This is the final output of `composition.build()`. It provides:
  * - Multiple output formats (string, messages)
- * - Comprehensive metadata (estimated token counts and components)
+ * - Metadata (composition ID, input data and components)
  *
  * @example
  * ```typescript
@@ -137,13 +94,11 @@ export interface UniversalPromptInstance {
    * Metadata about the built prompt instance.
    *
    * @property id - Unique ID of the composition that generated this instance
-   * @property estimatedTokens - Estimated token count of the rendered prompt
    * @property inputData - The data used to build this instance
-   * @property components - Per-component metadata with estimated token counts
+   * @property components - Per-component metadata
    */
   readonly metadata: {
     id: string;
-    estimatedTokens: number;
     inputData: Record<string, unknown>;
     components: ComponentMetadata[];
   };

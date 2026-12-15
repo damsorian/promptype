@@ -29,11 +29,13 @@ promptype build [compositionId] [options]
 {compositionId}_{fixtureName}.txt
 ```
 
-## Metadata Behavior
+## Metadata Header
 
-- `complete`: includes estimated token/cost metadata block
-- `partial`: no estimated token/cost block
-- `placeholder`: no estimated token/cost block
+Each preview starts with a header (unless `--no-metadata`):
+
+- Composition ID
+- Fixture name and status with required fields provided, for example `complete - 4/4`, `partial - 1/2` or `empty - 0/2` (placeholder fixtures)
+- Schema fields: provided, missing (rendered as `{{field}}` placeholders) or optional
 
 ## Status Warnings
 

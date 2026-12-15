@@ -8,11 +8,6 @@
 import { Promptype } from 'promptype';
 
 export default new Promptype({
-  defaultCost: {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD',
-  },
   compositions: [
     medicalDiagnosis,
     {
@@ -20,11 +15,6 @@ export default new Promptype({
       fixtures: {
         complete: { role: 'reviewer', task: 'audit dependencies' },
         partial: { role: 'reviewer' },
-      },
-      cost: {
-        inputTokenPrice: 0.000003,
-        outputTokenPrice: 0.000015,
-        currency: 'USD',
       },
     },
   ],
@@ -35,13 +25,6 @@ export default new Promptype({
 
 - `composition`: prompt definition
 - `fixtures`: fixture map for CLI previews
-- `cost`: entry pricing override for CLI estimation
-
-## Pricing Resolution
-
-1. `CompositionEntry.cost`
-2. `PromptypeConfig.defaultCost`
-3. `undefined`
 
 ## Runtime Methods
 

@@ -106,7 +106,7 @@ function _renderSimpleTemplate(
  * Components are the atomic building blocks of Promptype. They encapsulate:
  * - Input validation via Zod schemas
  * - Template rendering (string or function-based)
- * - Optional TOON optimization for token efficiency
+ * - Optional TOON optimization for compact serialization
  * - Metadata tracking for optimization stats
  *
  * @template TSchema - Zod shape defining the component's input structure
