@@ -2,7 +2,7 @@
   "name": "promptype",
   "version": "1.0.0",
   "private": true,
-  "description": "Prompt Engineering Framework for TypeScript",
+  "description": "Build LLM prompts from typed, reusable components",
   "workspaces": [
     "packages/*",
     "examples/*"
