@@ -11,10 +11,6 @@ import {
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
 import { countTokens } from '../utils/tokenizer/tokenizer.js';
 import { formatValidationError } from '../utils/errors/errors.js';
-import {
-  validateComponentContent,
-  formatValidationErrors,
-} from './pattern/composition-pattern.validator.js';
 
 /**
  * Validates that a composition ID follows the required format.
@@ -167,7 +163,7 @@ function _inferSchema(components: PromptComponent<any>[]): ZodObject<any> {
  * @param config - Configuration object for the composition
  * @param config.id - Unique identifier for the composition (alphanumeric, underscores, hyphens; must start with letter/underscore)
  * @param config.components - Array of prompt components to compose
- * @param config.pattern - Optional pattern for component validation and ordering
+ * @param config.pattern - Optional pattern that enforces component presence and order
  * @param config.augmentSchema - Optional function to extend or modify the inferred schema
  * @param config.description - Optional description of the composition's purpose
  * @param config.componentWrapper - Wrapping style for components: "xml", "markdown", "brackets", "none", or custom function (default: "none")
@@ -221,11 +217,9 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
   // Hardcoded separator: single newline
   const separator = '\n';
 
-  // Validate and cache pattern object if provided
-  let validatedPattern: CompositionPattern | undefined = undefined;
+  // Validate pattern structure (presence and order) if provided
   if (pattern) {
     _validatePattern(id, components, pattern);
-    validatedPattern = pattern;
   }
 
   const inferredSchema = _inferSchema(components);
@@ -239,7 +233,6 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
     validatedData: Record<string, unknown>;
     parts: {
       key: string;
-      rawContent: string;
       renderedText: string;
       optimizationMetadata?: OptimizationMetadata;
     }[];
@@ -258,8 +251,6 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
       const wrappedContent = _applyWrapper(renderResult.content, component.key, componentWrapper);
       return {
         key: component.key,
-        // Raw component content before wrapper application, used for validation checks.
-        rawContent: renderResult.content,
         renderedText: wrappedContent,
         optimizationMetadata: renderResult.metadata.optimization,
       };
@@ -315,48 +306,8 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
       const context = options?.context;
       const { validatedData, parts: renderedParts } = renderComponents(data, context);
 
-      // Calculate initial metadata for all components (needed for validation)
+      // Calculate metadata for all components
       const { componentsMetadata, totalEstimatedTokens } = _calculateInitialMetadata(renderedParts);
-
-      // Validate component content if pattern with validation exists
-      if (validatedPattern) {
-        renderedParts.forEach((part) => {
-          const patternComponent = validatedPattern.components.find((c) => c.key === part.key);
-          if (patternComponent?.validation) {
-            const validationResult = validateComponentContent(
-              part.key,
-              part.key,
-              part.rawContent, // Use pre-rendered raw content (without wrapper)
-              patternComponent.validation,
-            );
-
-            if (!validationResult.valid) {
-              const errorMessage = formatValidationErrors(
-                part.key,
-                part.key,
-                validationResult.errors,
-              );
-              throw new Error(errorMessage);
-            }
-
-            // Log warnings (don't throw)
-            const warnings = validationResult.errors.filter((e) => e.type === 'warning');
-            if (warnings.length > 0) {
-              console.warn(formatValidationErrors(part.key, part.key, warnings));
-            }
-          }
-        });
-
-        // Validate global token limit if pattern defines maxTokens
-        if (
-          validatedPattern.maxTokens !== undefined &&
-          totalEstimatedTokens > validatedPattern.maxTokens
-        ) {
-          throw new Error(
-            `[Promptype] Pattern "${validatedPattern.id}" token limit exceeded: ${totalEstimatedTokens} > ${validatedPattern.maxTokens}`,
-          );
-        }
-      }
 
       // Join components with separator
       const fullPromptText = renderedParts.map((p) => p.renderedText).join(separator);

@@ -79,25 +79,27 @@ describe('createCompositionPattern', () => {
     }).toThrow(/must have at least one component/);
   });
 
-  it('should preserve component validation config', () => {
-    const pattern = createCompositionPattern({
-      id: 'ValidationPattern',
-      components: [
-        {
-          key: 'role',
-          description: 'Role with validation',
-          validation: {
-            required: ['must-have'],
-            optional: ['nice-to-have'],
-            maxTokens: 100,
-          },
-        },
-      ],
+  describe('unknown options', () => {
+    it('should reject a removed pattern-level option', () => {
+      const legacyPattern = { id: 'legacy', maxTokens: 500, components: [{ key: 'task' }] };
+
+      expect(() => createCompositionPattern(legacyPattern)).toThrow(
+        '[Promptype] Unknown option "maxTokens" in pattern "legacy".\n' +
+          '> Valid options: id, description, components.',
+      );
     });
 
-    expect(pattern.components[0].validation?.required).toEqual(['must-have']);
-    expect(pattern.components[0].validation?.optional).toEqual(['nice-to-have']);
-    expect(pattern.components[0].validation?.maxTokens).toBe(100);
+    it('should reject a removed option on a pattern component', () => {
+      const legacyPattern = {
+        id: 'legacy',
+        components: [{ key: 'task', validation: { required: ['analyze'] } }],
+      };
+
+      expect(() => createCompositionPattern(legacyPattern)).toThrow(
+        '[Promptype] Unknown option "validation" in component "task" of pattern "legacy".\n' +
+          '> Valid options: key, description.',
+      );
+    });
   });
 
   describe('Edge cases - Pattern ID validation', () => {
@@ -152,55 +154,6 @@ describe('createCompositionPattern', () => {
         components: [{ key: 'test' }],
       });
       expect(pattern.id).toBe('valid-pattern_123');
-    });
-  });
-
-  describe('Edge cases - maxTokens validation', () => {
-    it('should reject maxTokens = 0', () => {
-      expect(() => {
-        createCompositionPattern({
-          id: 'zero-tokens',
-          maxTokens: 0,
-          components: [{ key: 'test' }],
-        });
-      }).toThrow(/maxTokens must be a positive number/);
-    });
-
-    it('should reject negative maxTokens', () => {
-      expect(() => {
-        createCompositionPattern({
-          id: 'negative-tokens',
-          maxTokens: -100,
-          components: [{ key: 'test' }],
-        });
-      }).toThrow(/maxTokens must be a positive number/);
-    });
-
-    it('should accept very large maxTokens', () => {
-      const pattern = createCompositionPattern({
-        id: 'large-tokens',
-        maxTokens: 1000000,
-        components: [{ key: 'test' }],
-      });
-      expect(pattern.maxTokens).toBe(1000000);
-    });
-  });
-
-  describe('Edge cases - Component validation', () => {
-    it('should reject component with maxTokens = 0', () => {
-      expect(() => {
-        createCompositionPattern({
-          id: 'component-zero-tokens',
-          components: [
-            {
-              key: 'test',
-              validation: {
-                maxTokens: 0,
-              },
-            },
-          ],
-        });
-      }).toThrow(/maxTokens must be a positive number/);
     });
   });
 });

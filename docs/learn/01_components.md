@@ -22,7 +22,6 @@ const roleComponent = createPromptComponent({
 - `schema`: optional Zod schema (defaults to empty object)
 - `template`: string template or function
 - `optimizer`: optional optimization config
-- `validation`: optional content validation rules
 - `description`: optional documentation
 
 ## Template Forms

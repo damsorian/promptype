@@ -1,7 +1,6 @@
 /**
  * Represents a required step (composition) in a chain pattern.
- * Unlike composition patterns, chain patterns don't validate content—
- * each composition already handles its own validation internally.
+ * Like composition patterns, chain patterns check structure only, never content.
  *
  * @property id - The composition ID that must be present in the chain
  * @property description - Optional description of what this step represents
@@ -54,7 +53,7 @@ export interface ChainPatternConfig {
  * Enforces which compositions must be present and in what order.
  *
  * Chain patterns focus on **structure** only (presence and order of steps).
- * Content validation is handled by each composition's internal patterns and validations.
+ * Each composition checks its own structure with its composition pattern; neither pattern checks content.
  *
  * @property id - Unique identifier for the chain pattern
  * @property description - Optional description of the pattern and its intended use case

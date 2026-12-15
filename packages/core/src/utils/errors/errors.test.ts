@@ -1,4 +1,4 @@
-import { formatValidationError } from './index';
+import { assertKnownOptions, formatValidationError } from './index';
 import { z } from 'zod';
 
 describe('formatValidationError', () => {
@@ -325,5 +325,29 @@ describe('formatValidationError', () => {
         fail('Expected validation to fail');
       }
     });
+  });
+});
+
+describe('assertKnownOptions', () => {
+  const knownOptions = { key: true, template: true } as const;
+
+  it('should accept a config with only known options', () => {
+    expect(() => {
+      assertKnownOptions({ key: 'a' }, knownOptions, 'component "a"');
+    }).not.toThrow();
+  });
+
+  it('should name the first unknown option and list the valid ones', () => {
+    expect(() => {
+      assertKnownOptions({ key: 'a', extra: 1, other: 2 }, knownOptions, 'component "a"');
+    }).toThrow(
+      '[Promptype] Unknown option "extra" in component "a".\n> Valid options: key, template.',
+    );
+  });
+
+  it('should not treat inherited object properties as known options', () => {
+    expect(() => {
+      assertKnownOptions({ toString: 'x' }, knownOptions, 'component "a"');
+    }).toThrow(/Unknown option "toString"/);
   });
 });

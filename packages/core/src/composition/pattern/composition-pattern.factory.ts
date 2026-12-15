@@ -1,4 +1,21 @@
-import { CompositionPattern } from './composition-pattern.types.js';
+import { assertKnownOptions } from '../../utils/errors/index.js';
+import { CompositionPattern, CompositionPatternComponent } from './composition-pattern.types.js';
+
+/**
+ * Options accepted by {@link createCompositionPattern} and by each of its components.
+ * `satisfies` keeps these lists in sync with the pattern types.
+ * @internal
+ */
+const PATTERN_OPTIONS = {
+  id: true,
+  description: true,
+  components: true,
+} as const satisfies Record<keyof CompositionPattern, true>;
+
+const PATTERN_COMPONENT_OPTIONS = {
+  key: true,
+  description: true,
+} as const satisfies Record<keyof CompositionPatternComponent, true>;
 
 /**
  * Factory function to create a CompositionPattern object.
@@ -14,6 +31,7 @@ import { CompositionPattern } from './composition-pattern.types.js';
  * @throws {Error} When pattern ID is invalid (must start with letter, alphanumeric/-/_ only)
  * @throws {Error} When components array is empty (patterns need at least one component)
  * @throws {Error} When duplicate component keys exist (each key must be unique)
+ * @throws {Error} When the pattern or one of its components has an unknown option
  *
  * @example
  * ```typescript
@@ -80,29 +98,26 @@ export function createCompositionPattern(config: CompositionPattern): Compositio
     );
   }
 
-  // Validate maxTokens if provided
-  if (config.maxTokens !== undefined) {
-    if (typeof config.maxTokens !== 'number' || config.maxTokens <= 0) {
-      throw new Error(
-        `[Promptype] Invalid maxTokens in pattern "${trimmedId}": ${String(config.maxTokens)}.\n` +
-          `> maxTokens must be a positive number.\n` +
-          `> Example: maxTokens: 8192`,
-      );
-    }
-  }
+  assertKnownOptions(config, PATTERN_OPTIONS, `pattern "${trimmedId}"`);
 
   // Validate components array is not empty
   if (config.components.length === 0) {
     throw new Error(
       `[Promptype] Pattern "${trimmedId}" must have at least one component.\n` +
         `> Patterns define expected component structure and cannot be empty.\n` +
-        `> Add at least one component with a key and optional validation rules.`,
+        `> Add at least one component with a key.`,
     );
   }
 
   // Prevent ambiguous validation - each component key must be unique within pattern
   const seenKeys = new Set<string>();
   for (const component of config.components) {
+    assertKnownOptions(
+      component,
+      PATTERN_COMPONENT_OPTIONS,
+      `component "${component.key}" of pattern "${trimmedId}"`,
+    );
+
     if (seenKeys.has(component.key)) {
       throw new Error(
         `[Promptype] Duplicate component key "${component.key}" in pattern "${trimmedId}".\n` +
@@ -111,22 +126,6 @@ export function createCompositionPattern(config: CompositionPattern): Compositio
       );
     }
     seenKeys.add(component.key);
-
-    // Validate component-level validation rules
-    if (component.validation) {
-      const val = component.validation;
-
-      if (
-        val.maxTokens !== undefined &&
-        (typeof val.maxTokens !== 'number' || val.maxTokens <= 0)
-      ) {
-        throw new Error(
-          `[Promptype] Invalid maxTokens in component "${component.key}": ${String(val.maxTokens)}.\n` +
-            `> maxTokens must be a positive number.\n` +
-            `> Example: maxTokens: 100`,
-        );
-      }
-    }
   }
 
   return config;

@@ -4,9 +4,21 @@ import {
   PromptComponentConfig,
   ComponentRenderResult,
 } from './component.types.js';
-import { formatValidationError } from '../utils/errors/index.js';
+import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
 import { optimizeInput, type OptimizationMetadata } from './optimizer/index.js';
-import { validateComponentContent } from '../composition/pattern/composition-pattern.validator.js';
+
+/**
+ * Options accepted by {@link createPromptComponent}.
+ * `satisfies` keeps this list in sync with {@link PromptComponentConfig}.
+ * @internal
+ */
+const COMPONENT_OPTIONS = {
+  key: true,
+  schema: true,
+  template: true,
+  optimizer: true,
+  description: true,
+} as const satisfies Record<keyof PromptComponentConfig, true>;
 
 /**
  * Validates that a component key follows the required format.
@@ -103,6 +115,7 @@ function _renderSimpleTemplate(
  * @returns A PromptComponent instance with render() method and readonly properties
  *
  * @throws {Error} When component key format is invalid (must match /^[a-z][a-z0-9-_]*$/i)
+ * @throws {Error} When the config has an unknown option (e.g. a removed or misspelled one)
  *
  * @example
  * // String template with validation
@@ -137,6 +150,7 @@ export function createPromptComponent<TSchema extends ZodRawShape>(
 ): PromptComponent<TSchema> {
   // Validate component key format
   validateComponentKey(config.key);
+  assertKnownOptions(config, COMPONENT_OPTIONS, `component "${config.key}"`);
 
   // Destructure for easier access and to form the returned object.
   // If no schema provided, default to empty object schema
@@ -145,7 +159,6 @@ export function createPromptComponent<TSchema extends ZodRawShape>(
     schema = z.object({}) as ZodObject<TSchema>,
     template,
     optimizer,
-    validation,
     description,
   } = config;
 
@@ -155,7 +168,6 @@ export function createPromptComponent<TSchema extends ZodRawShape>(
     schema,
     template,
     optimizer,
-    validation,
     description,
 
     // --- Methods ---
@@ -189,33 +201,6 @@ export function createPromptComponent<TSchema extends ZodRawShape>(
         content = this.template({ input: validatedData, optimized, context });
       } else {
         content = _renderSimpleTemplate(this.template, validatedData, optimized);
-      }
-
-      // Validate content if validation rules are defined
-      if (this.validation) {
-        const validationResult = validateComponentContent(
-          this.key,
-          this.key,
-          content,
-          this.validation,
-        );
-
-        // Throw on errors (warnings are logged but don't block)
-        const errors = validationResult.errors.filter((e) => e.type === 'error');
-        if (errors.length > 0) {
-          const errorMessages = errors.map((e) => `  - ${e.message}`).join('\n');
-          throw new Error(
-            `[Promptype] Component "${this.key}" content validation failed:\n${errorMessages}`,
-          );
-        }
-
-        // Log warnings
-        const warnings = validationResult.errors.filter((e) => e.type === 'warning');
-        if (warnings.length > 0) {
-          warnings.forEach((w) => {
-            console.warn(`[Promptype] Component "${this.key}" validation warning: ${w.message}`);
-          });
-        }
       }
 
       // Return result with metadata

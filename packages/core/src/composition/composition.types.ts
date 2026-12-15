@@ -60,8 +60,8 @@ export interface PromptCompositionConfig {
   components: PromptComponent<any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
   /**
-   * Prompt pattern for structural validation.
-   * Pass a PromptPattern object created with createPromptPattern().
+   * Composition pattern for structural validation.
+   * Pass a CompositionPattern object created with createCompositionPattern().
    *
    * When provided, the framework will validate the composition against the pattern's
    * required components and their order.

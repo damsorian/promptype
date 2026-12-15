@@ -1,6 +1,6 @@
 # Composition Patterns
 
-Composition patterns enforce structure and validation rules across components.
+Composition patterns enforce a structure: the required components must be present, in the pattern's order. Extra components are allowed. The pattern is checked when the composition is created.
 
 ## Use a Prebuilt Pattern
 
@@ -26,7 +26,6 @@ const customPattern = createCompositionPattern({
     { key: 'task' },
     { key: 'rules' },
   ],
-  maxTokens: 4096,
 });
 ```
 

@@ -68,3 +68,39 @@ export function formatValidationError(error: ZodError, contextLabel?: string): s
 
   return `${header}\n${issues.join('\n')}`;
 }
+
+/**
+ * Throws when a configuration object has options the factory does not support.
+ *
+ * Guards JavaScript callers and TypeScript callers whose config skips
+ * excess-property checks (variables, spreads, `as` casts, loaded JSON),
+ * so removed or misspelled options fail loudly instead of being ignored.
+ *
+ * @param config - The configuration object received by the factory
+ * @param knownOptions - The supported option names, kept in sync with the config type
+ * @param contextLabel - What is being configured, e.g. `component "rules"`
+ * @throws {Error} When `config` has an option not listed in `knownOptions`
+ *
+ * @example
+ * assertKnownOptions({ key: 'rules', validation: {} }, { key: true }, 'component "rules"');
+ * // Error: [Promptype] Unknown option "validation" in component "rules".
+ * //        > Valid options: key.
+ *
+ * @internal
+ */
+export function assertKnownOptions(
+  config: object,
+  knownOptions: Readonly<Record<string, true>>,
+  contextLabel: string,
+): void {
+  const unknownOption = Object.keys(config).find((option) => !Object.hasOwn(knownOptions, option));
+
+  if (unknownOption === undefined) {
+    return;
+  }
+
+  throw new Error(
+    `[Promptype] Unknown option "${unknownOption}" in ${contextLabel}.\n` +
+      `> Valid options: ${Object.keys(knownOptions).join(', ')}.`,
+  );
+}
