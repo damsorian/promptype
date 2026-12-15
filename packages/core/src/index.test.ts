@@ -29,7 +29,9 @@ describe('Promptype Index Exports', () => {
       expect(Promptype.COSTAR_PATTERN).toBeDefined();
       expect(Promptype.CHAIN_OF_THOUGHT_PATTERN).toBeDefined();
       expect(Promptype.FEW_SHOT_PATTERN).toBeDefined();
-      expect(Promptype.COMPOSITION_REACT_PATTERN).toBeDefined();
+      expect(Promptype.RTF_PATTERN).toBeDefined();
+      expect(Promptype.RISEN_PATTERN).toBeDefined();
+      expect(Promptype.CRISPE_PATTERN).toBeDefined();
     });
   });
 
@@ -42,12 +44,14 @@ describe('Promptype Index Exports', () => {
   it('should export exactly the public API', () => {
     expect(Object.keys(Promptype).sort()).toEqual([
       'CHAIN_OF_THOUGHT_PATTERN',
-      'COMPOSITION_REACT_PATTERN',
       'COSTAR_PATTERN',
+      'CRISPE_PATTERN',
       'FEW_SHOT_PATTERN',
       'PREBUILT_PATTERNS',
       'Promptype',
       'RACE_PATTERN',
+      'RISEN_PATTERN',
+      'RTF_PATTERN',
       'createCompositionPattern',
       'createPromptComponent',
       'createPromptComposition',

@@ -148,10 +148,12 @@ createPromptComposition({
 
 Built-in patterns, with the component keys they require:
 
-| Pattern                     | Keys                                                            |
-| --------------------------- | --------------------------------------------------------------- |
-| `RACE_PATTERN`              | `role`, `action`, `context`, `examples`                         |
-| `COSTAR_PATTERN`            | `context`, `objective`, `style`, `tone`, `audience`, `response` |
-| `CHAIN_OF_THOUGHT_PATTERN`  | `task`, `reasoning`, `constraints`                              |
-| `FEW_SHOT_PATTERN`          | `instruction`, `examples`, `task`                               |
-| `COMPOSITION_REACT_PATTERN` | `thought`, `action`, `observation`                              |
+| Pattern                    | Keys                                                            | Use it for                        |
+| -------------------------- | --------------------------------------------------------------- | --------------------------------- |
+| `RTF_PATTERN`              | `role`, `task`, `format`                                        | Everyday, well-defined tasks      |
+| `RACE_PATTERN`             | `role`, `action`, `context`, `expectation`                      | Tasks that need background        |
+| `COSTAR_PATTERN`           | `context`, `objective`, `style`, `tone`, `audience`, `response` | Writing for an audience           |
+| `RISEN_PATTERN`            | `role`, `instructions`, `steps`, `endGoal`, `narrowing`         | Tasks with a procedure and limits |
+| `CRISPE_PATTERN`           | `capacity`, `insight`, `statement`, `personality`, `experiment` | Exploring several options         |
+| `FEW_SHOT_PATTERN`         | `instruction`, `examples`, `task`                               | Teaching a format with examples   |
+| `CHAIN_OF_THOUGHT_PATTERN` | `task`, `reasoning`, `constraints`                              | Models without built-in reasoning |
