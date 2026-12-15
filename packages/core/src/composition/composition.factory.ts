@@ -255,8 +255,15 @@ export function createPromptComposition<
     // After validation, data is guaranteed to match the schema structure
     const validatedData = validation.data;
 
+    // Each component parses its own fields from the original input with its own schema:
+    // its constraints always apply, it sees only its fields, and transforms run once.
+    if (typeof data !== 'object' || data === null) {
+      throw new Error(`[Promptype] Composition "${id}" expects an object as input.`);
+    }
+    const componentInput: Record<string, unknown> = { ...data };
+
     const parts = components.map((component) => {
-      const renderResult = component.render(validatedData, context);
+      const renderResult = component.render(componentInput, context);
       const wrappedContent = _applyWrapper(renderResult.content, component.key, componentWrapper);
       return {
         key: component.key,

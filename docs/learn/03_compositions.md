@@ -38,6 +38,7 @@ composition.build({ role: 'doctor', context: '...' }); // ❌ Type error: task i
 
 - When two components use the same schema key, the later component's type wins, like the runtime merge (Promptype also warns about it).
 - With `augmentSchema`, the input type comes from the augmented schema. Fields with `.default()` are optional.
+- Each component also validates its own fields with its own schema, so `augmentSchema` can add fields and constraints but not relax a component's. Put defaults for component fields in the component schema.
 - Pass the components inline (or as an `as const` tuple) to keep the inference. Any other array (for example `const list = [role, task]`) gives an untyped `Record<string, unknown>` input.
 - A component without a schema takes no input: its `render()` accepts only `{}`.
 
@@ -54,6 +55,8 @@ Runtime validation with Zod still runs on every `build()`, for data that TypeScr
   `{ role: 'system', content: prompt.asString() }`
 - With `messageRoles`, only mapped component keys are included as messages
 - `componentWrapper` is applied to both `asString()` and `asMessages()`
+
+Wrappers do not escape content: a value that contains `</task>` or `## Rules` can change the structure the model sees. Validate or sanitize untrusted input in the component schema (for example with `.refine()`) when that matters.
 
 ## Build Options
 

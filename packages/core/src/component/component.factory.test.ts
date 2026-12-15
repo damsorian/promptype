@@ -231,27 +231,155 @@ describe('createPromptComponent', () => {
     expect(result.content).toBe('Value: test');
   });
 
-  it('should handle undefined/null values in string templates gracefully', () => {
-    const component = createPromptComponent({
-      key: 'optional-test',
-      schema: z.object({
-        required: z.string(),
-        optional: z.string().optional(),
-        nullable: z.string().nullable(),
-      }),
-      template: 'Required: {{required}}, Optional: {{optional}}, Nullable: {{nullable}}',
+  describe('placeholder checks at creation', () => {
+    it('should reject a placeholder that does not match any schema field', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'typo',
+          schema: z.object({ name: z.string() }),
+          template: 'Hello {{nmae}}',
+        }),
+      ).toThrow(
+        '[Promptype] Placeholder "{{nmae}}" in component "typo" does not match any schema field.\n' +
+          '> Schema fields: name.',
+      );
     });
 
-    // When optional fields are undefined/null, should render as empty string, not "undefined"/"null"
-    const result = component.render({
-      required: 'value',
-      optional: undefined,
-      nullable: null,
+    it('should reject placeholders in a component without a schema', () => {
+      expect(() => createPromptComponent({ key: 'static', template: 'Hi {{name}}' })).toThrow(
+        /> Schema fields: \(none\)\./,
+      );
     });
 
-    expect(result.content).toBe('Required: value, Optional: , Nullable: ');
-    expect(result.content).not.toContain('undefined');
-    expect(result.content).not.toContain('null');
+    it('should reject an optional field without a default', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'task',
+          schema: z.object({ note: z.string().optional() }),
+          template: 'Note: {{note}}',
+        }),
+      ).toThrow(
+        '[Promptype] Placeholder "{{note}}" in component "task" uses an optional field without a default.\n' +
+          "> Add a default to the schema, for example: note: z.string().optional().default('')",
+      );
+    });
+
+    it('should reject a nullable field without a default', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'task',
+          schema: z.object({ note: z.string().nullable() }),
+          template: 'Note: {{input.note}}',
+        }),
+      ).toThrow(/uses a field that accepts null, which would render empty/);
+    });
+
+    it('should reject a nullable field even when it has a default', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'task',
+          schema: z.object({ note: z.string().nullable().default('none') }),
+          template: 'Note: {{note}}',
+        }),
+      ).toThrow(/A default does not replace null/);
+    });
+
+    it('should detect optional fields that only an absent key leaves undefined', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'task',
+          schema: z.object({
+            note: z
+              .string()
+              .optional()
+              .refine((value) => value !== undefined),
+          }),
+          template: 'Note: {{note}}',
+        }),
+      ).toThrow(/uses an optional field without a default/);
+    });
+
+    it.each(['{{}}', '{{ }}', '{{na me}}', '{{name}', 'Hi }} {{name}}', '{{#if name}}Hi{{/if}}'])(
+      'should reject leftover braces in %s',
+      (template) => {
+        expect(() =>
+          createPromptComponent({
+            key: 'braces',
+            schema: z.object({ name: z.string() }),
+            template,
+          }),
+        ).toThrow(/which is not a valid placeholder/);
+      },
+    );
+
+    it('should render the default of an optional field when it is absent', () => {
+      const component = createPromptComponent({
+        key: 'task',
+        schema: z.object({
+          task: z.string(),
+          note: z.string().optional().default('none'),
+        }),
+        template: 'Task: {{task}}. Note: {{note}}',
+      });
+
+      expect(component.render({ task: 'review' }).content).toBe('Task: review. Note: none');
+    });
+
+    it('should not check optional fields used by function templates', () => {
+      const component = createPromptComponent({
+        key: 'task',
+        schema: z.object({ note: z.string().optional() }),
+        template: ({ input }) => (input.note ? `Note: ${input.note}` : ''),
+      });
+
+      expect(component.render({}).content).toBe('');
+    });
+  });
+
+  describe('single-pass rendering', () => {
+    it('should insert values literally, without replacement patterns', () => {
+      const component = createPromptComponent({
+        key: 'price',
+        schema: z.object({ text: z.string() }),
+        template: 'Text: {{text}}',
+      });
+
+      expect(component.render({ text: "costs $$5 and $& or $' too" }).content).toBe(
+        "Text: costs $$5 and $& or $' too",
+      );
+    });
+
+    it('should not substitute placeholders that appear inside values', () => {
+      const component = createPromptComponent({
+        key: 'pair',
+        schema: z.object({ a: z.string(), b: z.string() }),
+        template: 'A: {{a}} B: {{b}}',
+      });
+
+      expect(component.render({ a: '{{b}}', b: 'SECRET' }).content).toBe('A: {{b}} B: SECRET');
+    });
+
+    it('should fall back to the input value without an optimizer', () => {
+      const component = createPromptComponent({
+        key: 'no-optimizer',
+        schema: z.object({ users: z.array(z.string()), toString: z.string() }),
+        template: 'Users: {{optimized.users}} / {{optimized.toString}}',
+      });
+
+      expect(component.render({ users: ['Ana'], toString: 'own' }).content).toBe(
+        'Users: ["Ana"] / own',
+      );
+    });
+
+    it('should resolve keys with regex characters literally', () => {
+      const component = createPromptComponent({
+        key: 'special-keys',
+        schema: z.object({ 'a+b': z.string(), a: z.string() }),
+        template: '{{a+b}} / {{a}}',
+      });
+
+      expect(component.render({ 'a+b': 'sum', a: 'plain' }).content).toBe('sum / plain');
+    });
   });
 
   it('should work without inputSchema (optional)', () => {
@@ -516,7 +644,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toContain('[1]{id,name}');
     });
 
-    it('should fallback to empty string when optimized value is nullish', () => {
+    it('should fall back to the input value when the optimizer returns no value', () => {
       const encodeSpy = vi
         .spyOn(toon, 'encode')
         .mockReturnValueOnce(undefined as unknown as string);
@@ -535,7 +663,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         settings: { theme: 'dark' },
       });
 
-      expect(result.content).toBe('Settings: ');
+      expect(result.content).toBe('Settings: {"theme":"dark"}');
       expect(result.content).not.toContain('undefined');
       encodeSpy.mockRestore();
     });
@@ -606,15 +734,14 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toBe('');
     });
 
-    it('should leave unmatched placeholders as-is in template', () => {
-      const component = createPromptComponent({
-        key: 'unmatched-placeholder',
-        schema: z.object({ name: z.string() }),
-        template: 'Hello {{name}}, your {{nonExistent}} is here',
-      });
-
-      const result = component.render({ name: 'Alice' });
-      expect(result.content).toBe('Hello Alice, your {{nonExistent}} is here');
+    it('should reject unmatched placeholders when the component is created', () => {
+      expect(() =>
+        createPromptComponent({
+          key: 'unmatched-placeholder',
+          schema: z.object({ name: z.string() }),
+          template: 'Hello {{name}}, your {{nonExistent}} is here',
+        }),
+      ).toThrow(/Placeholder "{{nonExistent}}" in component "unmatched-placeholder"/);
     });
 
     it('should handle empty string values (not null/undefined)', () => {
