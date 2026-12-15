@@ -132,7 +132,8 @@ export interface PromptCompositionConfig<
    * making optional fields required, or adding new composition-level variables.
    *
    * @param inferredSchema - The merged Zod schema automatically inferred from all component schemas
-   * @returns A modified Zod schema (must be a superset of the inferred schema to preserve component compatibility)
+   * @returns A modified Zod schema. Each component still validates its own fields with its own
+   *   schema, so this can add fields and constraints, but not relax a component field.
    *
    * @example
    * augmentSchema: (schema) => schema.extend({
