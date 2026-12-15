@@ -27,8 +27,6 @@ npm run case:partial -w promptype-example-cli-cases
 npm run case:placeholder -w promptype-example-cli-cases
 npm run case:mixed -w promptype-example-cli-cases
 npm run case:fallback -w promptype-example-cli-cases
-npm run case:no-results:composition -w promptype-example-cli-cases
-npm run case:no-results:fixture -w promptype-example-cli-cases
 ```
 
 Run all non-failing scenarios:
@@ -37,13 +35,15 @@ Run all non-failing scenarios:
 npm run cases:all -w promptype-example-cli-cases
 ```
 
-Intentional error-path scenario:
+Intentional error-path scenarios:
 
 ```bash
+npm run case:no-results:composition -w promptype-example-cli-cases
+npm run case:no-results:fixture -w promptype-example-cli-cases
 npm run case:config-error -w promptype-example-cli-cases
 ```
 
-This command is expected to exit with code `1`.
+These commands are expected to exit with code `1`.
 
 ## Scenario Matrix
 
@@ -52,8 +52,8 @@ This command is expected to exit with code `1`.
 - `03-placeholder`: auto-generated placeholder warning (`no inputs provided`)
 - `04-mixed`: complete + partial + placeholder in one run
 - `05-fallback`: placeholder fixture that triggers fallback preview warning
-- `06-no-results-composition`: composition filter returns zero builds
-- `07-no-results-fixture`: fixture filter returns zero builds
+- `06-no-results-composition`: unknown composition (fatal error path)
+- `07-no-results-fixture`: unknown fixture (fatal error path)
 - `08-invalid-config`: invalid config default export (fatal error path)
 
 ## Why this setup

@@ -225,9 +225,9 @@ describe('analyzeFixtureStatus', () => {
 
       const result = analyzeFixtureStatus(schema, fixture);
 
-      // undefined means field was not provided (not in object keys)
-      expect(result.status).toBe('complete');
-      expect(result.provided).toEqual(['field1', 'field2']);
+      expect(result.status).toBe('partial');
+      expect(result.provided).toEqual(['field1']);
+      expect(result.missing).toEqual(['field2']);
     });
   });
 

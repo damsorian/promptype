@@ -40,7 +40,8 @@ export function analyzeFixtureStatus(
   const requiredFields = allFields.filter((key) => !isOptionalField(shape[key]));
   const optionalFields = allFields.filter((key) => isOptionalField(shape[key]));
 
-  const fixtureKeys = Object.keys(fixtureData);
+  // A field set to `undefined` is missing, as it is for the schema
+  const fixtureKeys = Object.keys(fixtureData).filter((key) => fixtureData[key] !== undefined);
 
   const providedRequired = requiredFields.filter((key) => fixtureKeys.includes(key));
   const missingRequired = requiredFields.filter((key) => !fixtureKeys.includes(key));

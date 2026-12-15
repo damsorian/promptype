@@ -146,6 +146,19 @@ describe('logger', () => {
       expect(consoleErrorSpy.mock.calls[2][0]).toContain('Object.<anonymous>');
     });
 
+    it('should log values that are not Error objects', () => {
+      logger.error('Something failed', 'plain reason');
+
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+      expect(consoleErrorSpy.mock.calls[1][0]).toContain('plain reason');
+    });
+
+    it('should strip control characters from error text', () => {
+      logger.error('Failed', new Error('bad \u001b]0;title\u0007key'));
+
+      expect(consoleErrorSpy.mock.calls[1][0]).toContain('bad ]0;titlekey');
+    });
+
     it('should handle error without stack trace', () => {
       const error = new Error('No stack');
       delete error.stack;

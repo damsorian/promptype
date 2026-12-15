@@ -1,4 +1,4 @@
-import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { generatePreviews } from './preview-generator';
 import { logger } from '../logger/index.js';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ vi.mock('../logger/index.js');
 
 const mockMkdir = mkdir as MockedFunction<typeof mkdir>;
 const mockReaddir = readdir as MockedFunction<typeof readdir>;
+const mockRm = rm as MockedFunction<typeof rm>;
 const mockUnlink = unlink as MockedFunction<typeof unlink>;
 const mockWriteFile = writeFile as MockedFunction<typeof writeFile>;
 const mockLogger = logger as Mocked<typeof logger>;
@@ -17,6 +18,17 @@ function createFileDirent(name: string): { name: string; isFile: () => boolean }
   return {
     name,
     isFile: () => true,
+  };
+}
+
+function createEntry(id: string, fixtures: Record<string, Record<string, unknown>>) {
+  return {
+    composition: {
+      id,
+      schema: z.object({ field: z.string() }),
+      build: vi.fn(() => ({ asString: () => 'content' })),
+    },
+    fixtures,
   };
 }
 
@@ -80,12 +92,12 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('test-comp_complete.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('test-comp_partial.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
   });
@@ -112,6 +124,22 @@ describe('generatePreviews', () => {
       });
 
       expect(mockUnlink).not.toHaveBeenCalled();
+    });
+
+    it('should keep previews of other compositions that share the id prefix', async () => {
+      mockRegistry.getCompositions.mockReturnValue([
+        createEntry('a', { main: { field: 'x' } }),
+        createEntry('a_b', { main: { field: 'x' } }),
+      ]);
+      mockReaddir.mockResolvedValue([
+        createFileDirent('a_old.txt'),
+        createFileDirent('a_b_main.txt'),
+      ] as any);
+
+      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', compositionId: 'a' });
+
+      expect(mockUnlink).toHaveBeenCalledTimes(1);
+      expect(mockUnlink).toHaveBeenCalledWith(expect.stringContaining('a_old.txt'));
     });
 
     it('should skip stale cleanup on fixture-filtered builds', async () => {
@@ -247,13 +275,35 @@ describe('generatePreviews', () => {
       expect(stats.totalBuilds).toBe(2);
     });
 
-    it('should skip non-matching composition ID', async () => {
-      const stats = await generatePreviews(mockRegistry, {
-        outdir: '.promptype/builds',
-        compositionId: 'non-existent',
-      });
+    it('should reject an unknown composition ID without touching the output directory', async () => {
+      await expect(
+        generatePreviews(mockRegistry, {
+          outdir: '.promptype/builds',
+          compositionId: 'non-existent',
+        }),
+      ).rejects.toThrow('Composition "non-existent" not found.\nAvailable compositions: test-comp');
+      expect(mockMkdir).not.toHaveBeenCalled();
+    });
 
-      expect(stats.totalBuilds).toBe(0);
+    it('should combine the composition and fixture filters', async () => {
+      mockRegistry.getCompositions.mockReturnValue([
+        createEntry('a', { main: { field: 'x' } }),
+        createEntry('b', { main: { field: 'x' }, other: { field: 'x' } }),
+      ]);
+      const options = { outdir: '.promptype/builds', fixtureName: 'other' };
+
+      const stats = await generatePreviews(mockRegistry, { ...options, compositionId: 'b' });
+
+      expect(stats.totalBuilds).toBe(1);
+      await expect(
+        generatePreviews(mockRegistry, { ...options, compositionId: 'a' }),
+      ).rejects.toThrow('Fixture "other" not found in composition "a".');
+    });
+
+    it('should reject an unknown fixture name', async () => {
+      await expect(
+        generatePreviews(mockRegistry, { outdir: '.promptype/builds', fixtureName: 'missing' }),
+      ).rejects.toThrow('Fixture "missing" not found.\nAvailable fixtures: complete, partial');
     });
 
     it('should filter by fixture name', async () => {
@@ -303,7 +353,7 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('empty-comp_placeholder.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
 
@@ -331,12 +381,100 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('no-fixtures_placeholder.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
   });
 
+  describe('preview file names', () => {
+    it.each(['../x', 'a/b', 'a\\b', 'a:b', 'a\nb', 'a\u202eb', 'a\u2028b', 'a\ud800', ' ', ''])(
+      'should reject the fixture name %j',
+      async (name) => {
+        mockRegistry.getCompositions.mockReturnValue([
+          createEntry('a', { [name]: { field: 'x' } }),
+        ]);
+
+        await expect(
+          generatePreviews(mockRegistry, { outdir: '.promptype/builds' }),
+        ).rejects.toThrow(/Invalid fixture name/);
+        expect(mockMkdir).not.toHaveBeenCalled();
+        expect(mockUnlink).not.toHaveBeenCalled();
+        expect(mockWriteFile).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['a', 'b_c', 'a_b', 'c'],
+      ['a', 'Main', 'a', 'main'],
+      ['a', '\u00e9', 'a', 'e\u0301'],
+    ])('should reject %s/%s and %s/%s sharing a file', async (id1, name1, id2, name2) => {
+      mockRegistry.getCompositions.mockReturnValue(
+        id1 === id2
+          ? [createEntry(id1, { [name1]: { field: 'x' }, [name2]: { field: 'x' } })]
+          : [
+              createEntry(id1, { [name1]: { field: 'x' } }),
+              createEntry(id2, { [name2]: { field: 'x' } }),
+            ],
+      );
+
+      await expect(generatePreviews(mockRegistry, { outdir: '.promptype/builds' })).rejects.toThrow(
+        /write the same preview file/,
+      );
+      expect(mockMkdir).not.toHaveBeenCalled();
+      expect(mockUnlink).not.toHaveBeenCalled();
+      expect(mockWriteFile).not.toHaveBeenCalled();
+    });
+
+    it('should end previews with exactly one newline', async () => {
+      const entry = createEntry('a', { main: { field: 'x' } });
+      mockRegistry.getCompositions.mockReturnValue([entry]);
+
+      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
+      entry.composition.build.mockReturnValue({ asString: () => 'content\n' });
+      await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
+
+      expect(mockWriteFile.mock.calls.map((call) => call[1])).toEqual(['content\n', 'content\n']);
+    });
+  });
+
   describe('error handling', () => {
+    it('should replace an existing preview instead of writing through it', async () => {
+      await generatePreviews(mockRegistry, {
+        outdir: '.promptype/builds',
+        fixtureName: 'complete',
+      });
+
+      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('test-comp_complete.txt'), {
+        force: true,
+      });
+      expect(mockRm.mock.invocationCallOrder[0]).toBeLessThan(
+        mockWriteFile.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('should not count a warning for a preview that was not written', async () => {
+      mockWriteFile.mockRejectedValueOnce(new Error('Write failed'));
+
+      const stats = await generatePreviews(mockRegistry, {
+        outdir: '.promptype/builds',
+        fixtureName: 'partial',
+      });
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should strip control characters from the reason in the preview', async () => {
+      const entry = createEntry('a', { main: { field: 'x' } });
+      entry.composition.build.mockImplementation(() => {
+        throw new Error('bad \u001b[2Jkey');
+      });
+      mockRegistry.getCompositions.mockReturnValue([entry]);
+
+      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
+
+      expect(mockWriteFile.mock.calls[0]?.[1]).toContain('Reason: bad [2Jkey');
+    });
+
     it('should continue on error and log failure', async () => {
       mockWriteFile.mockRejectedValueOnce(new Error('Write failed'));
 
@@ -344,6 +482,7 @@ describe('generatePreviews', () => {
 
       expect(mockLogger.error).toHaveBeenCalled();
       expect(stats.totalBuilds).toBe(1); // Only the second one succeeded
+      expect(stats.totalFailed).toBe(1);
     });
 
     it('should handle build errors gracefully', async () => {
@@ -442,7 +581,7 @@ describe('generatePreviews', () => {
       const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
       expect(stats.totalBuilds).toBe(1);
-      expect(mockWriteFile).toHaveBeenCalled();
+      expect(mockWriteFile.mock.calls[0]?.[1]).toContain('field2 (optional) → not provided');
     });
   });
 
@@ -535,6 +674,8 @@ describe('generatePreviews', () => {
       // Empty content should still have metadata header
       expect(content).toContain('---');
       expect(content).toContain('Composition ID: empty-render');
+      expect(content).not.toContain('placeholder fallback');
+      expect(stats.totalFailed).toBe(0);
     });
   });
 
@@ -562,7 +703,7 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('comp-with-special@chars!_test.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
 
@@ -588,7 +729,7 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('normal-comp_fixture-with-special!@#.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
 
@@ -627,12 +768,12 @@ describe('generatePreviews', () => {
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('comp-1_common.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
       expect(mockWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('comp-2_common.txt'),
         expect.any(String),
-        'utf-8',
+        { encoding: 'utf-8', flag: 'wx' },
       );
     });
   });
@@ -791,12 +932,16 @@ describe('generatePreviews', () => {
         },
       ]);
 
-      await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
+      const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to generate preview for complete-error/main'),
         expect.any(Error),
       );
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+      expect(mockLogger.success).not.toHaveBeenCalled();
+      // The fallback preview replaces the old one, so the failure is visible in the file too
+      expect(mockWriteFile.mock.calls[0]?.[1]).toMatch(/Preview failed.*\nReason: complete failed/);
     });
 
     it('should evaluate hasPlaceholder false branch for non-string values', async () => {

@@ -2,12 +2,13 @@
  * Preview generation utility.
  */
 
-import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Promptype } from 'promptype';
 import type { BuildOptions, BuildStats } from '../../types.js';
 import { analyzeFixtureStatus } from '../fixture-analyzer/index.js';
 import { logger } from '../logger/index.js';
+import { stripControlCharacters } from '../strip-control-characters/index.js';
 import type { BuildTarget, ZodFieldLike, ZodObjectLike } from './preview-generator.types.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -121,13 +122,9 @@ function applyMissingPlaceholders(
 
 function formatFallbackPreview(
   data: Record<string, unknown>,
-  options: { includeError?: string },
+  options: { title: string; reason: string },
 ): string {
-  const lines = ['[Promptype] Preview generated with placeholder fallback.'];
-
-  if (options.includeError) {
-    lines.push(`Reason: ${options.includeError}`);
-  }
+  const lines = [`[Promptype] ${options.title}`, `Reason: ${options.reason}`];
 
   const placeholderEntries = Object.entries(data).filter(([, value]) => hasPlaceholder(value));
   if (placeholderEntries.length > 0) {
@@ -137,7 +134,7 @@ function formatFallbackPreview(
     }
   }
 
-  return lines.join('\n');
+  return stripControlCharacters(lines.join('\n'));
 }
 
 function resolveFixturesToProcess(
@@ -147,6 +144,97 @@ function resolveFixturesToProcess(
   return Object.keys(fixtureData).length === 0 ? { placeholder: {} } : fixtureData;
 }
 
+/**
+ * Characters that file systems reject or read as path separators, plus invisible ones
+ * (control, format, unpaired surrogates, line separators) that disguise a name.
+ */
+const UNSAFE_FILENAME_CHARACTERS = /[<>:"/\\|?*\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+function getPreviewFilename(target: BuildTarget): string {
+  return `${target.composition.id}_${target.name}.txt`;
+}
+
+/**
+ * Lists every composition and fixture pair of the registry.
+ *
+ * @throws {Error} When a fixture name cannot be used in a file name, or two pairs share a file
+ */
+function collectBuildTargets(registry: Promptype): BuildTarget[] {
+  const targets: BuildTarget[] = [];
+  const targetsByFile = new Map<string, BuildTarget>();
+
+  for (const { composition, fixtures } of registry.getCompositions()) {
+    for (const [name, data] of Object.entries(resolveFixturesToProcess(fixtures))) {
+      if (name.trim() === '' || UNSAFE_FILENAME_CHARACTERS.test(name)) {
+        throw new Error(
+          `Invalid fixture name ${JSON.stringify(name)} in composition "${composition.id}".\n` +
+            'Fixture names are used in file names: they cannot be empty or contain < > : " / \\ | ? * or invisible characters.',
+        );
+      }
+
+      const target: BuildTarget = { composition, name, data };
+      const filename = getPreviewFilename(target);
+      // Some file systems ignore case and Unicode composition ("é" as one or two characters)
+      const fileKey = filename.normalize('NFC').toLowerCase();
+      const existing = targetsByFile.get(fileKey);
+      if (existing) {
+        throw new Error(
+          `Fixtures "${existing.composition.id}/${existing.name}" and "${composition.id}/${name}" ` +
+            `write the same preview file: ${filename}\nRename one of the fixtures.`,
+        );
+      }
+
+      targetsByFile.set(fileKey, target);
+      targets.push(target);
+    }
+  }
+
+  return targets;
+}
+
+/**
+ * Applies the composition and fixture filters.
+ *
+ * @throws {Error} When a filter matches nothing
+ */
+function filterBuildTargets(
+  targets: BuildTarget[],
+  compositionId: string | undefined,
+  fixtureName: string | undefined,
+): BuildTarget[] {
+  const compositionTargets = compositionId
+    ? targets.filter((target) => target.composition.id === compositionId)
+    : targets;
+
+  if (compositionId && compositionTargets.length === 0) {
+    const ids = [...new Set(targets.map((target) => target.composition.id))];
+    throw new Error(
+      `Composition "${compositionId}" not found.\nAvailable compositions: ${ids.join(', ') || '(none)'}`,
+    );
+  }
+
+  if (!fixtureName) {
+    return compositionTargets;
+  }
+
+  const fixtureTargets = compositionTargets.filter((target) => target.name === fixtureName);
+  if (fixtureTargets.length === 0) {
+    const names = [...new Set(compositionTargets.map((target) => target.name))];
+    throw new Error(
+      `Fixture "${fixtureName}" not found${compositionId ? ` in composition "${compositionId}"` : ''}.\n` +
+        `Available fixtures: ${names.join(', ') || '(none)'}`,
+    );
+  }
+
+  return fixtureTargets;
+}
+
+/**
+ * Removes previews of the target compositions that no fixture generates anymore.
+ *
+ * Ids can contain `_`, so the prefix `a_` also matches files of `a_b`. `expectedFilenames`
+ * covers the whole registry to keep the previews of compositions outside this build.
+ */
 async function cleanupStalePreviews(
   outPath: string,
   targetCompositionIds: Set<string>,
@@ -195,7 +283,8 @@ async function cleanupStalePreviews(
  *
  * @param registry - Promptype registry instance
  * @param options - Generation options
- * @returns Build statistics with totals and warnings
+ * @returns Build statistics with totals, warnings and failures
+ * @throws {Error} When a filter matches nothing, a fixture name is invalid or two previews share a file
  *
  * @example
  * // Generate with metadata headers (default)
@@ -213,49 +302,25 @@ export async function generatePreviews(
   options: BuildOptions & { compositionId?: string; fixtureName?: string },
 ): Promise<BuildStats> {
   const { outdir, compositionId, fixtureName, metadata = true, clean = true } = options;
-  const entries = registry.getCompositions();
+
+  // Check names and filters before touching the output directory
+  const registryTargets = collectBuildTargets(registry);
+  const buildTargets = filterBuildTargets(registryTargets, compositionId, fixtureName);
 
   // Ensure output directory exists
   const outPath = resolve(process.cwd(), outdir);
   await mkdir(outPath, { recursive: true });
 
-  const buildTargets: BuildTarget[] = [];
-  const targetCompositionIds = new Set<string>();
-
-  for (const entry of entries) {
-    const { composition } = entry;
-
-    if (compositionId && composition.id !== compositionId) {
-      continue;
-    }
-
-    targetCompositionIds.add(composition.id);
-
-    const fixturesToProcess = resolveFixturesToProcess(entry.fixtures);
-
-    for (const [name, data] of Object.entries(fixturesToProcess)) {
-      if (fixtureName && name !== fixtureName) {
-        continue;
-      }
-
-      buildTargets.push({
-        composition,
-        name,
-        data,
-      });
-    }
-  }
-
   // Stale cleanup is only safe on full fixture builds.
   if (clean && !fixtureName) {
-    const expectedFilenames = new Set(
-      buildTargets.map((target) => `${target.composition.id}_${target.name}.txt`),
-    );
+    const targetCompositionIds = new Set(buildTargets.map((target) => target.composition.id));
+    const expectedFilenames = new Set(registryTargets.map(getPreviewFilename));
     await cleanupStalePreviews(outPath, targetCompositionIds, expectedFilenames);
   }
 
   let totalBuilds = 0;
   let totalWarnings = 0;
+  let totalFailed = 0;
 
   for (const target of buildTargets) {
     const { composition, name, data } = target;
@@ -267,10 +332,8 @@ export async function generatePreviews(
     let fixtureWarningMessage: string | undefined;
     if (analysis.status === 'partial') {
       fixtureWarningMessage = `partial fixture (missing: ${analysis.missing.join(', ')})`;
-      totalWarnings++;
     } else if (analysis.status === 'placeholder') {
       fixtureWarningMessage = 'placeholder fixture (no inputs provided)';
-      totalWarnings++;
     }
 
     const sourceData = data;
@@ -279,26 +342,29 @@ export async function generatePreviews(
         ? sourceData
         : applyMissingPlaceholders(composition.schema, sourceData, analysis.missing);
 
-    let rendered = '';
-    let buildErrorMessage: string | undefined;
+    let rendered: string;
+    let buildFailed = false;
 
     try {
       rendered = composition.build(dataWithPlaceholders).asString();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      buildErrorMessage = message;
+      // A complete fixture must build; an incomplete one can fail because of its placeholders
+      buildFailed = analysis.status === 'complete';
+      rendered = formatFallbackPreview(dataWithPlaceholders, {
+        title: buildFailed
+          ? 'Preview failed: the prompt could not be built.'
+          : 'Preview generated with placeholder fallback.',
+        reason: message,
+      });
 
-      if (analysis.status === 'complete') {
+      if (buildFailed) {
         logger.error(`Failed to generate preview for ${composition.id}/${name}`, error);
       } else {
         logger.warn(
           `${composition.id}/${name}: using fallback preview due to placeholder rendering constraints`,
         );
       }
-    }
-
-    if (!rendered) {
-      rendered = formatFallbackPreview(dataWithPlaceholders, { includeError: buildErrorMessage });
     }
 
     let content = rendered;
@@ -317,7 +383,7 @@ export async function generatePreviews(
 
       // Add optional fields
       for (const field of analysis.optionalFields) {
-        const isProvided = field in sourceData;
+        const isProvided = sourceData[field] !== undefined;
         const symbol = isProvided ? '✓' : '○';
         const statusText = isProvided ? '' : ' → not provided';
         fieldsList.push(`  ${symbol} ${field} (optional)${statusText}`);
@@ -337,21 +403,33 @@ export async function generatePreviews(
 
     try {
       // Write preview file
-      const filename = `${composition.id}_${name}.txt`;
+      const filename = getPreviewFilename(target);
       const filepath = join(outPath, filename);
-      await writeFile(filepath, content, 'utf-8');
+      // Create a new file instead of writing through a symlink with the same name
+      await rm(filepath, { force: true });
+      await writeFile(filepath, content.endsWith('\n') ? content : `${content}\n`, {
+        encoding: 'utf-8',
+        flag: 'wx',
+      });
+
+      if (buildFailed) {
+        totalFailed++;
+        continue;
+      }
 
       logger.success(`Generated: ${filename}`);
       if (fixtureWarningMessage) {
         logger.warnDetail(fixtureWarningMessage);
+        totalWarnings++;
       }
 
       totalBuilds++;
     } catch (error) {
       logger.error(`Failed to generate preview for ${composition.id}/${name}`, error);
       // Continue with other fixtures even if one fails
+      totalFailed++;
     }
   }
 
-  return { totalBuilds, totalWarnings };
+  return { totalBuilds, totalWarnings, totalFailed };
 }

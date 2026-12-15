@@ -2,7 +2,9 @@
  * CLI logging utility.
  */
 
+import { inspect } from 'node:util';
 import chalk from 'chalk';
+import { stripControlCharacters } from '../strip-control-characters/index.js';
 
 const SEPARATOR = '═══════════════════════════════════════════════════';
 
@@ -91,12 +93,19 @@ export const logger = {
    * Log error message (red).
    */
   error(message: string, error?: unknown): void {
-    console.error(chalk.red(`✖ ${message}`));
+    console.error(chalk.red(`✖ ${stripControlCharacters(message)}`));
     if (error instanceof Error) {
-      console.error(chalk.red(error.message));
+      console.error(chalk.red(stripControlCharacters(error.message)));
       if (error.stack) {
-        console.error(chalk.gray(error.stack));
+        console.error(chalk.gray(stripControlCharacters(error.stack)));
       }
+      return;
+    }
+
+    if (error !== undefined) {
+      console.error(
+        chalk.red(stripControlCharacters(typeof error === 'string' ? error : inspect(error))),
+      );
     }
   },
 };
