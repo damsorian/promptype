@@ -43,8 +43,8 @@ export type ComposableComponent = Pick<
 >;
 
 /**
- * Merges the schema shapes of `TComponents` in order. Like the runtime merge,
- * a key repeated in a later component replaces the earlier one.
+ * Merges the schema shapes of `TComponents` in order. A repeated key takes the later
+ * schema; at runtime both must be the same schema, so the type is right either way.
  * @internal
  */
 type MergeShapes<
@@ -100,6 +100,7 @@ export interface PromptCompositionConfig<
    * The framework will use these keys for pattern validation.
    *
    * The composition merges their schemas, in order, into the input type of `build()`.
+   * Components can share a field only through the same schema constant.
    *
    * Required.
    */
@@ -128,18 +129,21 @@ export interface PromptCompositionConfig<
 
   /**
    * A function that receives the automatically inferred Zod schema from the `components`
-   * and allows for its modification. Useful for resolving name collisions,
-   * making optional fields required, or adding new composition-level variables.
+   * and extends it with composition-level fields or rules between fields.
+   *
+   * It cannot redefine or remove a component field: components render their fields with
+   * their own schema, so such a change would never reach the prompt. Change the component
+   * schema instead. The added fields are validated and kept in `metadata.inputData`, but
+   * templates do not receive them; use the `context` of `build()` for that.
    *
    * @param inferredSchema - The merged Zod schema automatically inferred from all component schemas
-   * @returns A modified Zod schema. Each component still validates its own fields with its own
-   *   schema, so this can add fields and constraints, but not relax a component field.
+   * @returns The same schema with new fields or refinements
    *
    * @example
-   * augmentSchema: (schema) => schema.extend({
-   *   locale: z.enum(['en', 'es']).default('en'),
-   *   debug: z.boolean().optional()
-   * })
+   * augmentSchema: (schema) =>
+   *   schema
+   *     .extend({ requestId: z.string() })
+   *     .refine((data) => data.from !== data.to, { path: ['to'], message: 'Must differ from "from"' })
    *
    * Optional.
    */
@@ -168,6 +172,7 @@ export interface PromptCompositionConfig<
   /**
    * Component keys mapped to message roles for multi-message output.
    * When provided, asMessages() will generate multiple messages instead of a single system message.
+   * Components without a role are left out of asMessages(). A key that matches no component throws.
    * @example { role: 'system', task: 'user', examples: 'assistant' }
    */
   messageRoles?: Record<string, MessageRole>;
@@ -191,6 +196,7 @@ export interface PromptComposition<TInput = unknown> extends Readonly<
    *
    * Useful for understanding what data structure the composition expects,
    * or for integrating with form validation libraries.
+   * Rules on a whole component schema (an object-level `.refine()`) run only in `build()`.
    *
    * @example
    * const schema = composition.schema;

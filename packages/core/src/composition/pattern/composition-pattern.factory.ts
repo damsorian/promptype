@@ -27,7 +27,7 @@ const PATTERN_COMPONENT_OPTIONS = {
  * - Easier to test
  *
  * @param config - The pattern configuration
- * @returns A CompositionPattern object ready to use
+ * @returns A frozen CompositionPattern object ready to use
  * @throws {Error} When pattern ID is invalid (must start with letter, alphanumeric/-/_ only)
  * @throws {Error} When components array is empty (patterns need at least one component)
  * @throws {Error} When duplicate component keys exist (each key must be unique)
@@ -118,6 +118,13 @@ export function createCompositionPattern(config: CompositionPattern): Compositio
       `component "${component.key}" of pattern "${trimmedId}"`,
     );
 
+    if (!validIdPattern.test(component.key)) {
+      throw new Error(
+        `[Promptype] Invalid component key "${component.key}" in pattern "${trimmedId}".\n` +
+          `> Keys must start with a letter and contain only letters, numbers, hyphens, or underscores.`,
+      );
+    }
+
     if (seenKeys.has(component.key)) {
       throw new Error(
         `[Promptype] Duplicate component key "${component.key}" in pattern "${trimmedId}".\n` +
@@ -128,5 +135,12 @@ export function createCompositionPattern(config: CompositionPattern): Compositio
     seenKeys.add(component.key);
   }
 
-  return config;
+  // Frozen copy: prebuilt patterns are shared by every composition of the process
+  return Object.freeze({
+    ...config,
+    id: trimmedId,
+    components: Object.freeze(
+      config.components.map((component) => Object.freeze({ ...component })),
+    ),
+  });
 }

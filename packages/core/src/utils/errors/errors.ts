@@ -1,5 +1,34 @@
 import { ZodError } from 'zod';
 
+type ZodIssue = ZodError['issues'][number];
+
+/**
+ * Limits for the error message. Input from end users can have any number of issues,
+ * and the complete list is in the `ZodError`.
+ */
+const MAX_ISSUES = 20;
+const MAX_UNION_OPTIONS = 10;
+const MAX_ISSUES_PER_OPTION = 5;
+const MAX_TEXT_LENGTH = 500;
+
+/**
+ * Makes control and invisible characters visible, and shortens long text. Paths and messages can quote keys of the input,
+ * which could otherwise forge lines or send escape sequences to a terminal.
+ * @internal
+ */
+function _toSafeText(text: string): string {
+  const shortText = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}…` : text;
+  return shortText.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+}
+
+/** @internal */
+function _formatPath(path: ZodIssue['path']): string {
+  return path.length > 0 ? _toSafeText(path.map(String).join('.')) : '<root>';
+}
+
 /**
  * Formats a Zod validation error into a human-readable message with detailed information.
  *
@@ -10,10 +39,8 @@ import { ZodError } from 'zod';
  * - Error code for programmatic handling
  *
  * @param error - The Zod error to format
- * @param contextLabel - Optional label to identify what was being validated (e.g., "component:userPrompt")
+ * @param contextLabel - Optional label to identify what was being validated (e.g., `Component "role"`)
  * @returns A formatted multi-line error message string
- *
- * @throws {TypeError} If error is null or not a valid ZodError instance
  *
  * @see {@link createPromptComponent} Uses this for component validation errors
  * @see {@link createPromptComposition} Uses this for composition validation errors
@@ -29,14 +56,14 @@ import { ZodError } from 'zod';
  * // [Promptype] Validation failed
  * //   Issue 1:
  * //     Path: name
- * //     Problem: Expected string, received number
+ * //     Problem: Invalid input: expected string, received number
  * //     Code: invalid_type
  *
  * @example
  * // With context label
  * const error = componentSchema.safeParse(invalid).error;
- * formatValidationError(error, "userPrompt");
- * // Output: [Promptype] Validation failed for "userPrompt"
+ * formatValidationError(error, 'Component "role"');
+ * // First line: [Promptype] Validation failed for Component "role"
  *
  * @example
  * // Multiple nested errors
@@ -51,20 +78,31 @@ import { ZodError } from 'zod';
  */
 export function formatValidationError(error: ZodError, contextLabel?: string): string {
   const header = contextLabel
-    ? `[Promptype] Validation failed for "${contextLabel}"`
+    ? `[Promptype] Validation failed for ${contextLabel}`
     : '[Promptype] Validation failed';
 
-  const issues = error.issues.map((issue, index) => {
-    const path = issue.path.length > 0 ? issue.path.join('.') : '<root>';
-    const message = issue.message;
-
+  const issues = error.issues.slice(0, MAX_ISSUES).map((issue, index) => {
     let details = `\n  Issue ${String(index + 1)}:`;
-    details += `\n    Path: ${path}`;
-    details += `\n    Problem: ${message}`;
+    details += `\n    Path: ${_formatPath(issue.path)}`;
+    details += `\n    Problem: ${_toSafeText(issue.message)}`;
     details += `\n    Code: ${issue.code}`;
+
+    if (issue.code === 'invalid_union') {
+      issue.errors.slice(0, MAX_UNION_OPTIONS).forEach((optionIssues, optionIndex) => {
+        const problems = optionIssues
+          .slice(0, MAX_ISSUES_PER_OPTION)
+          .map(({ path, message }) => `${_formatPath(path)}: ${_toSafeText(message)}`);
+        details += `\n    Option ${String(optionIndex + 1)}: ${problems.join('; ')}`;
+      });
+    }
 
     return details;
   });
+
+  const hiddenIssues = error.issues.length - issues.length;
+  if (hiddenIssues > 0) {
+    issues.push(`\n  … and ${String(hiddenIssues)} more issues`);
+  }
 
   return `${header}\n${issues.join('\n')}`;
 }

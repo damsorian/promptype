@@ -2,6 +2,7 @@ import { z, ZodObject, ZodRawShape } from 'zod';
 import {
   ComposableComponent,
   InferredSchema,
+  MessageRole,
   PromptComposition,
   PromptCompositionConfig,
   WrapperStyle,
@@ -14,7 +15,26 @@ import {
   OptimizationMetadata,
 } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
-import { formatValidationError } from '../utils/errors/errors.js';
+import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
+
+/**
+ * Options accepted by {@link createPromptComposition}.
+ * `satisfies` keeps this list in sync with {@link PromptCompositionConfig}.
+ * @internal
+ */
+const COMPOSITION_OPTIONS = {
+  id: true,
+  components: true,
+  pattern: true,
+  augmentSchema: true,
+  description: true,
+  componentWrapper: true,
+  messageRoles: true,
+} as const satisfies Record<keyof PromptCompositionConfig, true>;
+
+const MESSAGE_ROLES: readonly string[] = ['system', 'user', 'assistant'] satisfies MessageRole[];
+
+const WRAPPER_NAMES: readonly unknown[] = ['none', 'xml', 'markdown', 'brackets'];
 
 /**
  * Validates that a composition ID follows the required format.
@@ -31,15 +51,69 @@ import { formatValidationError } from '../utils/errors/errors.js';
  *
  * @internal
  */
-function validateCompositionId(id: string): void {
+function validateCompositionId(id: unknown): void {
   const validIdPattern = /^[a-z][a-z0-9-_]*$/i;
 
-  if (!validIdPattern.test(id)) {
+  if (typeof id !== 'string' || !validIdPattern.test(id)) {
     throw new Error(
-      `[Promptype] Invalid composition ID: "${id}".\n` +
+      `[Promptype] Invalid composition ID: "${String(id)}".\n` +
         `> IDs must start with a letter and contain only alphanumeric characters, hyphens, or underscores.\n` +
         `> Examples: "medical-diagnosis", "chat_agent", "codeReview"`,
     );
+  }
+}
+
+/**
+ * Validates the wrapper style when the composition is created.
+ *
+ * @throws {Error} When the style is not a known name or an object with a `before` function
+ * @internal
+ */
+function _validateWrapper(compositionId: string, wrapperStyle: WrapperStyle): void {
+  if (WRAPPER_NAMES.includes(wrapperStyle)) {
+    return;
+  }
+
+  const custom: unknown = wrapperStyle;
+  const isCustomWrapper =
+    typeof custom === 'object' &&
+    custom !== null &&
+    'before' in custom &&
+    typeof custom.before === 'function' &&
+    (!('after' in custom) || custom.after === undefined || typeof custom.after === 'function');
+  if (!isCustomWrapper) {
+    throw new Error(
+      `[Promptype] Invalid componentWrapper in composition "${compositionId}".\n` +
+        `> Use ${WRAPPER_NAMES.map((name) => `"${String(name)}"`).join(', ')}, or an object with a "before" function and an optional "after" function.`,
+    );
+  }
+}
+
+/**
+ * Validates that every entry of `messageRoles` names a component and a known role,
+ * so a typo cannot leave a component out of the messages.
+ *
+ * @throws {Error} When a key matches no component or a role is not supported
+ * @internal
+ */
+function _validateMessageRoles(
+  compositionId: string,
+  messageRoles: Record<string, MessageRole>,
+  componentKeys: ReadonlySet<string>,
+): void {
+  for (const [key, role] of Object.entries(messageRoles)) {
+    if (!componentKeys.has(key)) {
+      throw new Error(
+        `[Promptype] messageRoles of composition "${compositionId}" has "${key}", which is not a component.\n` +
+          `> Component keys: ${[...componentKeys].join(', ')}`,
+      );
+    }
+    if (!MESSAGE_ROLES.includes(role)) {
+      throw new Error(
+        `[Promptype] Invalid role "${role}" for component "${key}" in composition "${compositionId}".\n` +
+          `> Valid roles: ${MESSAGE_ROLES.join(', ')}`,
+      );
+    }
   }
 }
 
@@ -123,38 +197,89 @@ function _validatePattern(
 
 /**
  * Merges Zod schemas from multiple components into a single schema.
- * Issues warnings for key collisions but allows them if types appear compatible.
  *
+ * Each component validates its fields with its own schema, so two different schemas
+ * for one field could reject every input. A field can repeat only with the same schema.
+ *
+ * @param compositionId - The ID of the composition, for error messages
  * @param components - Array of components with schemas to merge
  * @returns Combined Zod schema object containing all component schema fields
+ * @throws {Error} When two components define a field with different schemas
  * @internal
  */
-function _inferSchema(components: readonly ComposableComponent[]): ZodObject<ZodRawShape> {
-  let combinedSchema: ZodObject<ZodRawShape> = z.object({});
-  const seenKeys = new Map<string, string>(); // key -> component.key
+function _inferSchema(
+  compositionId: string,
+  components: readonly ComposableComponent[],
+): ZodObject<ZodRawShape> {
+  const shape: Record<string, ZodRawShape[string]> = {};
+  const fieldOwners = new Map<string, string>(); // field -> component.key
 
   for (const component of components) {
-    const componentSchema = component.schema;
-
-    // Check for key collisions and issue warnings
-    for (const key in componentSchema.shape) {
-      if (key in combinedSchema.shape) {
-        const previousComponentKey = seenKeys.get(key) ?? 'unknown';
-        console.warn(
-          `[Promptype] Warning: Key "${key}" is used in multiple components (` +
-            `first in "${previousComponentKey}", now in "${component.key}"). ` +
-            `The schema from "${component.key}" will be used. ` +
-            `Consider using unique keys or leveraging the 'augmentSchema' option to resolve conflicts.`,
+    for (const [field, fieldSchema] of Object.entries(component.schema.shape)) {
+      const owner = fieldOwners.get(field);
+      if (owner !== undefined && shape[field] !== fieldSchema) {
+        throw new Error(
+          `[Promptype] Field "${field}" has different schemas in components "${owner}" and "${component.key}" of composition "${compositionId}".\n` +
+            `> To share the field, declare its schema once and use that constant in both components.\n` +
+            `> Otherwise, rename one of the fields.`,
         );
-      } else {
-        seenKeys.set(key, component.key);
       }
+
+      fieldOwners.set(field, owner ?? component.key);
+      shape[field] = fieldSchema;
     }
-    // Using .extend() as .merge() is deprecated in Zod v4
-    // .extend() will overwrite duplicate keys with the latest definition
-    combinedSchema = combinedSchema.extend(componentSchema.shape);
   }
-  return combinedSchema;
+
+  return z.object(shape);
+}
+
+/**
+ * Validates that `augmentSchema` kept every component field as it was.
+ *
+ * Components render their fields with their own schema. A redefined field (a sanitizing
+ * transform, for example) would change the metadata but never the prompt.
+ *
+ * @throws {Error} When the result is not an object schema, or a component field was redefined or removed
+ * @internal
+ */
+function _validateAugmentedSchema(
+  compositionId: string,
+  inferredSchema: ZodObject<ZodRawShape>,
+  augmentedSchema: unknown,
+): void {
+  if (!(augmentedSchema instanceof ZodObject)) {
+    throw new Error(
+      `[Promptype] augmentSchema of composition "${compositionId}" must return a Zod object schema.`,
+    );
+  }
+
+  const { shape } = augmentedSchema;
+  const changedField = Object.entries(inferredSchema.shape).find(
+    ([field, fieldSchema]) => shape[field] !== fieldSchema,
+  );
+  if (changedField) {
+    throw new Error(
+      `[Promptype] augmentSchema of composition "${compositionId}" redefines or removes the component field "${changedField[0]}".\n` +
+        `> Components render their fields with their own schema, so the change would not reach the prompt.\n` +
+        `> Change the field in the component schema. Use augmentSchema to add fields or rules between fields.`,
+    );
+  }
+}
+
+/**
+ * Picks the fields of one component from the composition input, so a strict schema does
+ * not reject the fields of other components and a loose one does not receive them.
+ * @internal
+ */
+function _pickFields(
+  input: Readonly<Record<string, unknown>>,
+  component: ComposableComponent,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.keys(component.schema.shape)
+      .filter((field) => field in input) // Like Zod, which also reads inherited getters
+      .map((field) => [field, input[field]]),
+  );
 }
 
 /**
@@ -164,15 +289,16 @@ function _inferSchema(components: readonly ComposableComponent[]): ZodObject<Zod
  * schema inference, metadata, and pattern enforcement capabilities.
  *
  * @param config - Configuration object for the composition
- * @param config.id - Unique identifier for the composition (alphanumeric, underscores, hyphens; must start with letter/underscore)
+ * @param config.id - Unique identifier for the composition (alphanumeric, underscores, hyphens; must start with a letter)
  * @param config.components - Array of prompt components to compose
  * @param config.pattern - Optional pattern that enforces component presence and order
- * @param config.augmentSchema - Optional function to extend or modify the inferred schema
+ * @param config.augmentSchema - Optional function that adds fields or refinements to the inferred schema
  * @param config.description - Optional description of the composition's purpose
  * @param config.componentWrapper - Wrapping style for components: "xml", "markdown", "brackets", "none", or custom function (default: "none")
  * @param config.messageRoles - Optional mapping of component keys to message roles for chat APIs
  *
  * @returns A PromptComposition object with schema, build method, and metadata access
+ * @throws {Error} When an option is unknown or invalid, the components do not match the pattern, or their schemas conflict
  *
  * @example
  * ```typescript
@@ -206,6 +332,8 @@ export function createPromptComposition<
 
   // Validate composition ID format
   validateCompositionId(id);
+  assertKnownOptions(config, COMPOSITION_OPTIONS, `composition "${id}"`);
+  _validateWrapper(id, componentWrapper);
 
   // Validate no duplicate component keys
   const seenComponentKeys = new Set<string>();
@@ -220,6 +348,10 @@ export function createPromptComposition<
     seenComponentKeys.add(component.key);
   }
 
+  if (messageRoles) {
+    _validateMessageRoles(id, messageRoles, seenComponentKeys);
+  }
+
   // Hardcoded separator: single newline
   const separator = '\n';
 
@@ -228,11 +360,12 @@ export function createPromptComposition<
     _validatePattern(id, components, pattern);
   }
 
-  const inferredSchema = _inferSchema(components);
+  const inferredSchema = _inferSchema(id, components);
   // _inferSchema builds at runtime the schema that InferredSchema<TComponents> describes
   const finalSchema: ZodObject<ZodRawShape> = augmentSchema
     ? augmentSchema(inferredSchema as InferredSchema<TComponents>)
     : inferredSchema;
+  _validateAugmentedSchema(id, inferredSchema, finalSchema);
 
   // Private helper function for rendering components
   const renderComponents = (
@@ -248,22 +381,20 @@ export function createPromptComposition<
   } => {
     const validation = finalSchema.safeParse(data);
     if (!validation.success) {
-      const errorMessage = formatValidationError(validation.error, `Composition "${id}"`);
-      throw new Error(errorMessage);
+      throw new Error(formatValidationError(validation.error, `Composition "${id}"`), {
+        cause: validation.error,
+      });
     }
 
     // After validation, data is guaranteed to match the schema structure
     const validatedData = validation.data;
 
-    // Each component parses its own fields from the original input with its own schema:
-    // its constraints always apply, it sees only its fields, and transforms run once.
-    if (typeof data !== 'object' || data === null) {
-      throw new Error(`[Promptype] Composition "${id}" expects an object as input.`);
-    }
-    const componentInput: Record<string, unknown> = { ...data };
+    // Each component parses its own fields from the original input with its own schema,
+    // so transforms are not applied on top of the result of the composition schema
+    const input = data as Readonly<Record<string, unknown>>; // finalSchema accepts only objects
 
     const parts = components.map((component) => {
-      const renderResult = component.render(componentInput, context);
+      const renderResult = component.render(_pickFields(input, component), context);
       const wrappedContent = _applyWrapper(renderResult.content, component.key, componentWrapper);
       return {
         key: component.key,
@@ -326,7 +457,7 @@ export function createPromptComposition<
 
         // Map each component to its role
         return includedParts.reduce<ChatMessage[]>((acc, p) => {
-          const role = messageRoles[p.key];
+          const role = Object.hasOwn(messageRoles, p.key) ? messageRoles[p.key] : undefined;
           if (role) {
             acc.push({ role, content: p.renderedText });
           }

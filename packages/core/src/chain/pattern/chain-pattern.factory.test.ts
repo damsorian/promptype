@@ -542,4 +542,21 @@ describe('createChainPattern', () => {
       expect(pattern.steps).toHaveLength(1);
     });
   });
+
+  it('rejects unknown options in the pattern and its steps', () => {
+    const steps = [{ id: 'a' }];
+    const withExtra = { id: 'p', steps, extra: 1 };
+    const withStepExtra = { id: 'p', steps: [{ id: 'a', desc: 'x' }] };
+
+    expect(() => createChainPattern(withExtra)).toThrow(/Unknown option "extra"/);
+    expect(() => createChainPattern(withStepExtra)).toThrow(/Unknown option "desc" in step "a"/);
+  });
+
+  it('returns a frozen pattern', () => {
+    const pattern = createChainPattern({ id: 'p', steps: [{ id: 'a' }] });
+
+    expect(Object.isFrozen(pattern)).toBe(true);
+    expect(Object.isFrozen(pattern.steps)).toBe(true);
+    expect(Object.isFrozen(pattern.steps[0])).toBe(true);
+  });
 });

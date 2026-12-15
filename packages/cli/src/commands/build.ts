@@ -57,12 +57,6 @@ export async function buildCommand(
 
     // Report results
     logger.blank();
-    if (stats.totalBuilds === 0 && stats.totalFailed === 0) {
-      logger.warn('No previews generated. Check your fixtures configuration.');
-      closeLogBlock();
-      return;
-    }
-
     // Calculate display path relative to initial working directory
     const resolvedOutdir = path.resolve(options.outdir);
     const initCwd = process.env['INIT_CWD'] ?? process.cwd();

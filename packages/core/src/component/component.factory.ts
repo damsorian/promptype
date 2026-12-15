@@ -1,4 +1,4 @@
-import { z, ZodObject, ZodRawShape } from 'zod';
+import { z, ZodObject, ZodRawShape, ZodType } from 'zod';
 import {
   EmptyShape,
   PromptComponent,
@@ -6,7 +6,12 @@ import {
   ComponentRenderResult,
 } from './component.types.js';
 import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
-import { optimizeInput, type OptimizationMetadata } from './optimizer/index.js';
+import { serializeToJson } from './component.serializer.js';
+import {
+  optimizeInput,
+  validateOptimizerConfig,
+  type OptimizationResult,
+} from './optimizer/index.js';
 
 /**
  * Options accepted by {@link createPromptComponent}.
@@ -36,12 +41,12 @@ const COMPONENT_OPTIONS = {
  *
  * @internal
  */
-function validateComponentKey(key: string): void {
+function validateComponentKey(key: unknown): void {
   const validKeyPattern = /^[a-z][a-z0-9-_]*$/i;
 
-  if (!validKeyPattern.test(key)) {
+  if (typeof key !== 'string' || !validKeyPattern.test(key)) {
     throw new Error(
-      `Invalid component key "${key}". ` +
+      `[Promptype] Invalid component key "${String(key)}". ` +
         `Keys must start with a letter and contain only letters, numbers, hyphens, or underscores. ` +
         `Examples: "user", "user-profile", "user_settings", "UserInfo"`,
     );
@@ -55,17 +60,23 @@ function validateComponentKey(key: string): void {
  */
 const PLACEHOLDER_PATTERN = /{{\s*(?:(input|optimized)\.)?([^\s{}]+)\s*}}/g;
 
+/** Result of a probe that the schema rejects. */
+const INVALID_PROBE = Symbol('invalid');
+
 /**
  * Converts a validated input value to prompt text.
- * Objects are serialized as JSON; functions have no meaningful text form.
+ * Dates use the ISO format and other objects JSON; functions have no meaningful text form.
  * @internal
  */
 function _formatValue(value: unknown): string {
   if (value == null) {
     return '';
   }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
   if (typeof value === 'object') {
-    return JSON.stringify(value);
+    return serializeToJson(value) ?? '';
   }
   if (
     typeof value === 'string' ||
@@ -79,6 +90,20 @@ function _formatValue(value: unknown): string {
     return value.toString();
   }
   return '';
+}
+
+/**
+ * Parses a probe value. A transform or preprocessor of the user can throw with a value
+ * it does not expect; that field never renders empty, so there is nothing to report.
+ * @internal
+ */
+function _parseProbe(schema: ZodType, value: unknown): unknown {
+  try {
+    const result = schema.safeParse(value);
+    return result.success ? result.data : INVALID_PROBE;
+  } catch {
+    return INVALID_PROBE;
+  }
 }
 
 /**
@@ -119,8 +144,11 @@ function _validatePlaceholders(
     }
 
     // Parse an object without the key, as the component does when the field is absent
-    const absent = z.object({ [fieldKey]: field }).safeParse({});
-    if (absent.success && absent.data[fieldKey] === undefined) {
+    const absentValue = _parseProbe(
+      z.object({ [fieldKey]: field }).transform((data) => data[fieldKey]),
+      {},
+    );
+    if (absentValue === undefined) {
       throw new Error(
         `[Promptype] Placeholder "${placeholder}" in component "${componentKey}" uses an optional field without a default.\n` +
           `> Add a default to the schema, for example: ${fieldKey}: z.string().optional().default('')\n` +
@@ -128,11 +156,10 @@ function _validatePlaceholders(
       );
     }
 
-    const nullResult = z.safeParse(field, null);
-    if (nullResult.success && nullResult.data === null) {
+    if (_parseProbe(z.unknown().pipe(field), null) === null) {
       throw new Error(
         `[Promptype] Placeholder "${placeholder}" in component "${componentKey}" uses a field that accepts null, which would render empty.\n` +
-          `> A default does not replace null: remove .nullable(), or map null to text with .transform().\n` +
+          `> A default does not replace null: remove .nullable(), use a type more specific than z.any() or z.unknown(), or map null to text with .transform().\n` +
           `> Or use a function template to omit the text when the value is null.`,
       );
     }
@@ -148,18 +175,35 @@ function _validatePlaceholders(
 function _renderSimpleTemplate(
   template: string,
   data: Record<string, unknown>,
-  optimized: Record<string, string>,
+  optimized: OptimizationResult['optimized'],
 ): string {
   return template.replace(
     PLACEHOLDER_PATTERN,
     (_placeholder: string, prefix: string | undefined, fieldKey: string) => {
-      const optimizedValue =
-        prefix === 'optimized' && Object.hasOwn(optimized, fieldKey)
-          ? optimized[fieldKey]
-          : undefined;
+      const optimizedValue = prefix === 'optimized' ? optimized[fieldKey] : undefined;
       return optimizedValue ?? _formatValue(data[fieldKey]);
     },
   );
+}
+
+/**
+ * Runs a conversion of input values to text, naming the component if it fails
+ * (a circular reference or a `bigint` inside an object, for example).
+ * @internal
+ */
+function _convertToText<T>(componentKey: string, convert: () => T): T {
+  try {
+    return convert();
+  } catch (error) {
+    // The next lines of a circular reference error quote keys of the input
+    const [reason = ''] = (error instanceof Error ? error.message : String(error)).split('\n');
+    throw new Error(
+      `[Promptype] Component "${componentKey}" cannot convert its input to text.\n` +
+        `> ${reason}\n` +
+        `> Use values that JSON supports, or convert them in the schema with .transform().`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -178,6 +222,8 @@ function _renderSimpleTemplate(
  *
  * @throws {Error} When component key format is invalid (must match /^[a-z][a-z0-9-_]*$/i)
  * @throws {Error} When the config has an unknown option (e.g. a removed or misspelled one)
+ * @throws {Error} When the template is missing, or a placeholder of a string template is not valid
+ * @throws {Error} When the optimizer options are not valid
  *
  * @example
  * // String template with validation
@@ -192,7 +238,7 @@ function _renderSimpleTemplate(
  * const usersComp = createPromptComponent({
  *   key: 'users',
  *   schema: z.object({ users: z.array(z.object({ id: z.number(), name: z.string() })) }),
- *   template: ({ input, optimized }) => `Users:\n${optimized.users || JSON.stringify(input.users)}`,
+ *   template: ({ input, optimized }) => `Users:\n${optimized.users ?? JSON.stringify(input.users)}`,
  *   optimizer: { toon: true }
  * });
  *
@@ -226,34 +272,15 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
 
   if (typeof template === 'string') {
     _validatePlaceholders(key, template, schema);
+  } else if (typeof template !== 'function') {
+    throw new Error(
+      `[Promptype] Component "${key}" needs a template.\n` + `> Use a string or a function.`,
+    );
   }
 
-  // Renders data already parsed with the component schema
-  const renderValidated = (
-    validatedData: z.infer<ZodObject<TSchema>>,
-    context?: Record<string, unknown>,
-  ): ComponentRenderResult => {
-    // Apply TOON optimization if configured and capture metadata
-    let optimized: Record<string, string> = {};
-    let optimizationMetadata: OptimizationMetadata | undefined;
-    if (optimizer) {
-      const optimizationResult = optimizeInput(validatedData, optimizer);
-      optimized = optimizationResult.optimized as Record<string, string>;
-      optimizationMetadata = optimizationResult.metadata;
-    }
-
-    const content =
-      typeof template === 'function'
-        ? template({ input: validatedData, optimized, context })
-        : _renderSimpleTemplate(template, validatedData, optimized);
-
-    return {
-      content,
-      metadata: {
-        optimization: optimizationMetadata,
-      },
-    };
-  };
+  if (optimizer) {
+    validateOptimizerConfig(optimizer, `component "${key}"`);
+  }
 
   return {
     // --- Properties ---
@@ -265,7 +292,7 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
 
     // --- Methods ---
     render(
-      data: z.infer<ZodObject<TSchema>>,
+      data: z.input<ZodObject<TSchema>>,
       context?: Record<string, unknown>,
     ): ComponentRenderResult {
       // First, ensure data is valid by parsing. This will throw on failure with enhanced error.
@@ -274,11 +301,35 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
         const componentInfo = description
           ? `Component "${key}" (${description})`
           : `Component "${key}"`;
-        const errorMessage = formatValidationError(parseResult.error, componentInfo);
-        throw new Error(errorMessage);
+        throw new Error(formatValidationError(parseResult.error, componentInfo), {
+          cause: parseResult.error,
+        });
       }
 
-      return renderValidated(parseResult.data, context);
+      const input = parseResult.data;
+
+      // Apply TOON optimization if configured and capture metadata
+      const { optimized, metadata } = _convertToText(key, () =>
+        optimizeInput(input, optimizer ?? {}),
+      );
+
+      const content =
+        typeof template === 'function'
+          ? template({ input, optimized, context })
+          : _convertToText(key, () => _renderSimpleTemplate(template, input, optimized));
+      if (typeof (content as unknown) !== 'string') {
+        throw new Error(
+          `[Promptype] The template of component "${key}" must return a string.\n` +
+            `> Async templates are not supported: load the data first and pass it as input or context.`,
+        );
+      }
+
+      return {
+        content,
+        metadata: {
+          optimization: optimizer ? metadata : undefined,
+        },
+      };
     },
   };
 }

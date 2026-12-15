@@ -2,10 +2,11 @@
  * Configuration loader utility.
  */
 
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Promptype } from 'promptype';
+import { UserError } from '../user-error/index.js';
 
 /**
  * Load the Promptype config from a TypeScript config file.
@@ -25,8 +26,8 @@ import type { Promptype } from 'promptype';
 export async function loadConfig(configPath?: string): Promise<Promptype> {
   const finalPath = resolve(process.cwd(), configPath ?? 'promptype.config.ts');
 
-  if (!existsSync(finalPath)) {
-    throw new Error(
+  if (!statSync(finalPath, { throwIfNoEntry: false })?.isFile()) {
+    throw new UserError(
       `Config file not found: ${finalPath}\n` +
         'Create a promptype.config.ts file or specify a custom path with --config.',
     );
@@ -37,13 +38,13 @@ export async function loadConfig(configPath?: string): Promise<Promptype> {
     const module = (await import(configUrl)) as { default?: Promptype };
 
     if (!module.default) {
-      throw new Error(
+      throw new UserError(
         'Default export must have a value.\n' + 'Example: export default new Promptype({ ... })',
       );
     }
 
     if (typeof module.default.getCompositions !== 'function') {
-      throw new Error(
+      throw new UserError(
         'Default export must be a Promptype instance.\n' +
           'Example: export default new Promptype({ ... })',
       );
@@ -51,12 +52,18 @@ export async function loadConfig(configPath?: string): Promise<Promptype> {
 
     return module.default;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('Config file')) {
-      throw error;
-    }
-    throw new Error(
+    const message =
       `Failed to load config file: ${finalPath}\n` +
-        `Error: ${error instanceof Error ? error.message : String(error)}`,
-    );
+      `Error: ${error instanceof Error ? error.message : String(error)}`;
+
+    if (error instanceof UserError) {
+      throw new UserError(message, { cause: error });
+    }
+
+    const loadError = new Error(message, { cause: error });
+    if (error instanceof Error && error.stack) {
+      loadError.stack = error.stack; // Points to the user's file instead of this one
+    }
+    throw loadError;
   }
 }

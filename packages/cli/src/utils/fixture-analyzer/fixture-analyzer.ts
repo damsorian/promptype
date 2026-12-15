@@ -3,19 +3,28 @@
  */
 
 import type { PromptComposition } from 'promptype';
-import type { FixtureAnalysis } from '../../types.js';
+import type { FixtureAnalysis, FixtureStatus } from '../../types.js';
 import type { ZodField } from './fixture-analyzer.types.js';
 
-/**
- * Whether a schema shape entry is optional. Zod schemas expose `isOptional()`.
- */
-function isOptionalField(field: unknown): boolean {
-  if (typeof field !== 'object' || field === null) {
-    return false;
-  }
+function isZodField(field: unknown): field is ZodField {
+  return typeof field === 'object' && field !== null;
+}
 
-  const schemaField: ZodField = field;
-  return schemaField.isOptional?.() === true;
+/**
+ * Whether an object schema accepts input without this field.
+ * `isOptional()` is not enough: it is true for `z.any()` and `z.unknown()`, whose key is required.
+ */
+export function isOptionalField(field: unknown): boolean {
+  return isZodField(field) && field._zod?.optin !== undefined;
+}
+
+function isInvalidValue(field: unknown, value: unknown): boolean {
+  try {
+    return isZodField(field) && field.safeParse?.(value).success === false;
+  } catch {
+    // A refinement or transform of the user can throw with a value it does not expect
+    return true;
+  }
 }
 
 /**
@@ -46,7 +55,7 @@ export function analyzeFixtureStatus(
   const providedRequired = requiredFields.filter((key) => fixtureKeys.includes(key));
   const missingRequired = requiredFields.filter((key) => !fixtureKeys.includes(key));
 
-  let status: 'complete' | 'partial' | 'placeholder';
+  let status: FixtureStatus;
   let statusLabel: string;
 
   if (missingRequired.length === 0) {
@@ -68,6 +77,10 @@ export function analyzeFixtureStatus(
     statusLabel,
     provided: providedRequired,
     missing: missingRequired,
+    invalid: allFields.filter(
+      (key) => fixtureKeys.includes(key) && isInvalidValue(shape[key], fixtureData[key]),
+    ),
+    unknown: fixtureKeys.filter((key) => !Object.hasOwn(shape, key)),
     requiredFields,
     optionalFields,
   };

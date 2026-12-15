@@ -1,20 +1,5 @@
 import { z } from 'zod';
-import * as toon from '@toon-format/toon';
 import { createPromptComponent } from './component.factory';
-
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    return JSON.stringify(value);
-  },
-}));
 
 describe('createPromptComponent', () => {
   it('should create a valid component with required fields', () => {
@@ -494,7 +479,7 @@ describe('createPromptComponent', () => {
         optimizer: { toon: true },
         template: ({ input, optimized }) => `
 Users (${String(input.users.length)} total):
-${optimized['users'] ?? 'No optimization'}
+${optimized.users ?? 'No optimization'}
         `,
       });
 
@@ -547,7 +532,7 @@ ${optimized['users'] ?? 'No optimization'}
         template: ({ input, optimized }) => `
 Title: ${input.title}
 Users:
-${optimized['users'] ?? 'none'}
+${optimized.users ?? 'none'}
         `,
       });
 
@@ -570,7 +555,7 @@ ${optimized['users'] ?? 'none'}
           users: z.array(z.object({ id: z.number(), name: z.string() })),
         }),
         template: ({ input, optimized }) => {
-          const optimizedData = optimized['users'];
+          const optimizedData = optimized.users;
           return optimizedData
             ? `Optimized: ${optimizedData}`
             : `Raw: ${JSON.stringify(input.users)}`;
@@ -594,8 +579,8 @@ ${optimized['users'] ?? 'none'}
         }),
         optimizer: { toon: true },
         template: ({ optimized }) => {
-          const nameOpt = optimized['name'];
-          const ageOpt = optimized['age'];
+          const nameOpt = optimized.name;
+          const ageOpt = optimized.age;
           return `
 Name optimized: ${nameOpt ? 'yes' : 'no'}
 Age optimized: ${ageOpt ? 'yes' : 'no'}
@@ -616,7 +601,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
           users: z.array(z.object({ id: z.number() })),
         }),
         optimizer: { toon: true },
-        template: ({ optimized }) => `Users: ${optimized['users'] ?? 'none'}`,
+        template: ({ optimized }) => `Users: ${optimized.users ?? 'none'}`,
       });
 
       const result = component.render({ users: [] });
@@ -642,30 +627,6 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
 
       expect(result.content).toContain('Hello Admin');
       expect(result.content).toContain('[1]{id,name}');
-    });
-
-    it('should fall back to the input value when the optimizer returns no value', () => {
-      const encodeSpy = vi
-        .spyOn(toon, 'encode')
-        .mockReturnValueOnce(undefined as unknown as string);
-      const component = createPromptComponent({
-        key: 'nullish-optimized',
-        schema: z.object({
-          settings: z.object({
-            theme: z.string(),
-          }),
-        }),
-        optimizer: { toon: true },
-        template: 'Settings: {{optimized.settings}}',
-      });
-
-      const result = component.render({
-        settings: { theme: 'dark' },
-      });
-
-      expect(result.content).toBe('Settings: {"theme":"dark"}');
-      expect(result.content).not.toContain('undefined');
-      encodeSpy.mockRestore();
     });
   });
 
@@ -919,7 +880,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         template: 'Age: {{age}}, Active: {{active}}',
       });
 
-      const result = component.render({ age: '25' as any, active: 1 as any });
+      const result = component.render({ age: '25', active: 1 });
       expect(result.content).toBe('Age: 25, Active: true');
     });
 
@@ -965,7 +926,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         schema: z.object({ name: z.string() }),
         optimizer: { toon: true },
         template: ({ input, optimized }) => {
-          const opt = optimized['nonExistent'];
+          const opt = optimized.nonExistent;
           return opt ? `Optimized: ${opt}` : `Raw: ${input.name}`;
         },
       });
@@ -1005,5 +966,86 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
       expect(result.content).toContain('- bread');
       expect(result.content).toContain('- eggs');
     });
+  });
+
+  describe('values without an obvious text form', () => {
+    it.each([
+      ['a date', '{{value}}', z.date(), new Date(0), '1970-01-01T00:00:00.000Z'],
+      ['a map', '{{value}}', z.map(z.string(), z.number()), new Map([['a', 1]]), '{"a":1}'],
+      ['a set', '{{value}}', z.set(z.string()), new Set(['a']), '["a"]'],
+      ['an empty object with the optimizer', '{{optimized.value}}', z.object({}), {}, '{}'],
+    ])('should render %s', (_name, template, schema, value, expected) => {
+      const component = createPromptComponent({
+        key: 'value',
+        schema: z.object({ value: schema }),
+        template,
+        optimizer: { toon: true },
+      });
+
+      expect(component.render({ value }).content).toBe(expected);
+    });
+
+    it.each([true, false])(
+      'should name the component when a value cannot be converted (toon: %s)',
+      (toon) => {
+        const component = createPromptComponent({
+          key: 'total',
+          schema: z.object({ data: z.object({ n: z.bigint() }) }),
+          template: '{{data}}',
+          optimizer: { toon },
+        });
+
+        expect(() => component.render({ data: { n: 1n } })).toThrow(
+          /Component "total" cannot convert its input to text/,
+        );
+      },
+    );
+  });
+
+  describe('configuration checks for JavaScript callers', () => {
+    it.each([
+      [{ template: 'x' }, /Invalid component key "undefined"/],
+      [{ key: ['ab'], template: 'x' }, /Invalid component key/],
+      [{ key: 'a' }, /Component "a" needs a template/],
+      [{ key: 'a', template: 'x', optimizer: { toom: true } }, /Unknown option "toom"/],
+    ])('should reject %j', (config, message) => {
+      expect(() => createPromptComponent(config as never)).toThrow(message);
+    });
+  });
+
+  it('should accept transforms and preprocessors that throw with missing values', () => {
+    const trim = (value: unknown) => (value as string).trim();
+    const component = createPromptComponent({
+      key: 'trimmed',
+      schema: z.object({ a: z.preprocess(trim, z.string()), b: z.any().transform(trim) }),
+      template: '{{a}}{{b}}',
+    });
+
+    expect(component.render({ a: ' x ', b: ' y ' }).content).toBe('xy');
+  });
+
+  it('should reject templates that do not return a string', () => {
+    const component = createPromptComponent({
+      key: 'late',
+      template: (() => Promise.resolve('text')) as never,
+    });
+
+    expect(() => component.render({})).toThrow(/component "late" must return a string/);
+  });
+
+  it('should expose the Zod error as the cause of a validation error', () => {
+    const component = createPromptComponent({
+      key: 'a',
+      schema: z.object({ a: z.string() }),
+      template: '{{a}}',
+    });
+
+    try {
+      component.render({ a: 1 as unknown as string });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as Error).message).toContain('Validation failed for Component "a"\n');
+      expect((error as Error).cause).toBeInstanceOf(z.ZodError);
+    }
   });
 });

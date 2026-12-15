@@ -3,21 +3,8 @@ import { createPromptChain } from './chain.factory.js';
 import { createPromptComposition } from '../composition/composition.factory.js';
 import { createPromptComponent } from '../component/component.factory.js';
 import { createChainPattern } from './pattern/chain-pattern.factory.js';
+import type { PromptChainConfig } from './chain.types.js';
 import { z } from 'zod';
-
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    return JSON.stringify(value);
-  },
-}));
 
 describe('PromptChain Factory', () => {
   // Test fixtures
@@ -810,20 +797,54 @@ describe('PromptChain Factory', () => {
       expect(strategy.getHistory()).toHaveLength(18); // All next() calls
     }, 15000);
 
-    it('handles steps array mutation protection', () => {
+    it('keeps its own frozen copy of the steps', () => {
       const originalSteps = [draftComposition, critiqueComposition];
-      const strategy = createPromptChain({
-        id: 'mutation-test',
-        steps: originalSteps,
-      });
+      const chain = createPromptChain({ id: 'mutation-test', steps: originalSteps });
 
-      // Try to mutate original array
       originalSteps.push(refineComposition);
 
-      // Strategy IS affected because we return the reference (readonly interface prevents external mutations)
-      // This is acceptable as the interface marks it readonly
-      expect(strategy.steps.length).toBe(3);
-      expect(strategy.steps).toHaveLength(3);
+      expect(chain.steps).toHaveLength(2);
+      expect(() => (chain.steps as unknown[]).push(refineComposition)).toThrow(TypeError);
+    });
+
+    it('does not let callers change the chain or its history', () => {
+      const chain = createPromptChain({
+        id: 'frozen',
+        steps: [draftComposition, critiqueComposition],
+      });
+      chain.next({ topic: 'AI', draft: 'text' });
+
+      const record = chain.getHistory()[0];
+      record.id = 'changed';
+      record.timestamp.setFullYear(1999);
+
+      expect(chain.getHistory()[0].id).toBe('draft');
+      expect(chain.getHistory()[0].timestamp.getFullYear()).not.toBe(1999);
+      expect(() => Object.assign(chain, { id: 'other' })).toThrow(TypeError);
+    });
+
+    it('does not advance when the next step rejects its data', () => {
+      const chain = createPromptChain({
+        id: 'retry',
+        steps: [draftComposition, critiqueComposition, refineComposition],
+      });
+
+      expect(() => chain.next({ wrong: 1 })).toThrow(/Composition "critique"/);
+      expect(chain.getCurrentIndex()).toBe(0);
+      expect(chain.getHistory()).toEqual([]);
+
+      const prompt = chain.next({ topic: 'AI', draft: 'text' });
+      expect(prompt?.metadata.id).toBe('critique');
+    });
+
+    it.each([
+      ['an unknown option', { id: 'a', patern: {} }, /Unknown option "patern" in chain "a"/],
+      ['an invalid id', { id: 'not valid' }, /Invalid chain ID: "not valid"/],
+      ['a missing id', {}, /Invalid chain ID: "undefined"/],
+    ])('rejects %s', (_name, config, message) => {
+      expect(() =>
+        createPromptChain({ steps: [draftComposition], ...config } as PromptChainConfig),
+      ).toThrow(message);
     });
   });
 
@@ -1030,51 +1051,6 @@ describe('PromptChain Factory', () => {
       expect(afterNext.current).toBe(1);
       expect(afterNext.total).toBe(1);
       expect(afterNext.percentage).toBe(100);
-    });
-
-    it('returns null from current() and next() when the first step is sparse', () => {
-      const sparseSteps = [draftComposition, critiqueComposition];
-
-      const strategy = createPromptChain({
-        id: 'sparse-first-step',
-        steps: sparseSteps,
-      });
-      sparseSteps[0] = undefined as unknown as (typeof sparseSteps)[number];
-
-      expect(strategy.current({ topic: 'AI' })).toBeNull();
-      expect(strategy.next({ topic: 'AI' })).toBeNull();
-      expect(strategy.getHistory()).toHaveLength(0);
-    });
-
-    it('handles sparse next steps in getNextStep(), next(), and getStep()', () => {
-      const sparseSteps = [draftComposition, critiqueComposition];
-
-      const strategy = createPromptChain({
-        id: 'sparse-next-step',
-        steps: sparseSteps,
-      });
-      sparseSteps[1] = undefined as unknown as (typeof sparseSteps)[number];
-
-      expect(strategy.getNextStep()).toBeNull();
-      expect(strategy.next({ topic: 'AI' })).toBeNull();
-      expect(strategy.getHistory()).toHaveLength(1);
-      expect(strategy.getHistory()[0].id).toBe('draft');
-      expect(() => strategy.getStep(1)).toThrow(/step not found at index 1/);
-    });
-
-    it('returns 0 progress when steps array is externally emptied', () => {
-      const mutableSteps = [draftComposition];
-      const strategy = createPromptChain({
-        id: 'empty-steps-progress',
-        steps: mutableSteps,
-      });
-
-      mutableSteps.length = 0;
-
-      const progress = strategy.progress;
-      expect(progress.current).toBe(0);
-      expect(progress.total).toBe(0);
-      expect(progress.percentage).toBe(0);
     });
 
     it("current() is idempotent - multiple calls don't change state", () => {

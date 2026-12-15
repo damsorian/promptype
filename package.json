@@ -12,19 +12,20 @@
     "build:packages": "npm run build -w promptype && npm run build -w promptype-cli",
     "build:examples": "npm run build -w promptype-example-basic --if-present",
     "cli:cases": "npm run cases:all -w promptype-example-cli-cases",
-    "cli:cases:error": "npm run case:config-error -w promptype-example-cli-cases",
+    "cli:cases:error": "npm run cases:errors -w promptype-example-cli-cases",
+    "typecheck:examples": "npm run typecheck -w promptype-example-basic -w promptype-example-cli-cases",
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "lint:ci": "npm run lint:ci --workspaces --if-present",
     "validate": "npm run build && npm run lint && npm run test",
-    "validate:ci": "npm run build && npm run lint:ci && npm run test && npm run cli:cases",
+    "validate:ci": "npm run build && npm run typecheck:examples && npm run lint:ci && npm run test && npm run cli:cases && npm run cli:cases:error",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
     "release": "npm run validate:ci && changeset publish",
     "pack": "npm run pack --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
-    "clean:npm": "rm -rf node_modules */*/node_modules package-lock.json */*/package-lock.json",
+    "clean:npm": "rm -rf node_modules */*/node_modules",
     "clean:all": "npm run clean && npm run clean:npm"
   },
   "keywords": [
@@ -50,7 +51,6 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
-    "@lavamoat/allow-scripts": "5.1.1",
     "@lavamoat/preinstall-always-fail": "3.0.2",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
@@ -62,11 +62,5 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"
-  },
-  "lavamoat": {
-    "allowScripts": {
-      "vitest>vite>tsx>esbuild#0.28.1": false,
-      "@lavamoat/preinstall-always-fail#3.0.2": false
-    }
   }
 }

@@ -203,15 +203,15 @@ describe('Prebuilt Strategies', () => {
     });
   });
 
-  describe('Strategy immutability', () => {
-    it('should return immutable pattern objects', () => {
-      // Strategies should not be modified after creation
-      const originalName = RACE_PATTERN.name;
-      const originalComponentsLength = RACE_PATTERN.components.length;
+  describe('Immutability', () => {
+    it('should freeze the prebuilt patterns, which every composition shares', () => {
+      expect(Object.isFrozen(PREBUILT_PATTERNS)).toBe(true);
 
-      // These should not affect the original pattern
-      expect(RACE_PATTERN.name).toBe(originalName);
-      expect(RACE_PATTERN.components).toHaveLength(originalComponentsLength);
+      for (const pattern of Object.values(PREBUILT_PATTERNS)) {
+        expect(Object.isFrozen(pattern)).toBe(true);
+        expect(Object.isFrozen(pattern.components)).toBe(true);
+        expect(pattern.components.every((component) => Object.isFrozen(component))).toBe(true);
+      }
     });
   });
 

@@ -9,18 +9,12 @@ import type { BuildOptions, BuildStats } from '../../types.js';
 import { analyzeFixtureStatus } from '../fixture-analyzer/index.js';
 import { logger } from '../logger/index.js';
 import { stripControlCharacters } from '../strip-control-characters/index.js';
-import type { BuildTarget, ZodFieldLike, ZodObjectLike } from './preview-generator.types.js';
+import { generatePlaceholder } from '../placeholder-generator/index.js';
+import { UserError } from '../user-error/index.js';
+import type { BuildTarget, ZodObjectLike } from './preview-generator.types.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Narrows a schema shape entry to the members placeholder generation reads.
- * Zod schemas are objects; each member is optional and checked where it is used.
- */
-function isFieldLike(value: unknown): value is ZodFieldLike {
-  return isRecord(value);
 }
 
 function hasPlaceholder(value: unknown): boolean {
@@ -39,85 +33,35 @@ function hasPlaceholder(value: unknown): boolean {
   return false;
 }
 
-function tryCandidate(schema: ZodFieldLike | undefined, value: unknown): boolean {
-  if (!schema?.safeParse) {
-    return false;
-  }
-  return schema.safeParse(value).success;
-}
-
-function buildObjectPlaceholder(
-  fieldName: string,
-  schema: ZodFieldLike | undefined,
-  depth = 0,
-): Record<string, unknown> {
-  if (!schema?.shape || depth > 3) {
-    return { [fieldName]: `{{${fieldName}}}` };
-  }
-
-  const nested: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(schema.shape)) {
-    const childSchema = isFieldLike(child) ? child : undefined;
-    if (childSchema?.isOptional?.()) {
-      continue;
-    }
-
-    nested[key] = resolvePlaceholderValue(`${fieldName}.${key}`, childSchema, depth + 1);
-  }
-
-  return nested;
-}
-
-function resolvePlaceholderValue(
-  fieldName: string,
-  schema: ZodFieldLike | undefined,
-  depth = 0,
-): unknown {
-  const textPlaceholder = `{{${fieldName}}}`;
-  const candidates: unknown[] = [];
-
-  if (Array.isArray(schema?.options) && schema.options.length > 0) {
-    candidates.push(schema.options[0]);
-  }
-
-  if (schema && 'value' in schema) {
-    candidates.push(schema.value);
-  }
-
-  candidates.push(textPlaceholder);
-  candidates.push([textPlaceholder]);
-  candidates.push(buildObjectPlaceholder(fieldName, schema, depth + 1));
-  candidates.push([]);
-  candidates.push(0);
-  candidates.push(false);
-  candidates.push(null);
-  candidates.push({});
-
-  for (const candidate of candidates) {
-    if (tryCandidate(schema, candidate)) {
-      return candidate;
-    }
-  }
-
-  return textPlaceholder;
-}
-
+/**
+ * Fills the missing fields with placeholders.
+ *
+ * @returns The data, and the fields for which no value fits the schema
+ */
 function applyMissingPlaceholders(
   schema: ZodObjectLike,
   data: Record<string, unknown>,
   missingFields: string[],
-): Record<string, unknown> {
+): { data: Record<string, unknown>; unresolved: string[] } {
   const nextData: Record<string, unknown> = { ...data };
+  const unresolved: string[] = [];
 
   for (const field of missingFields) {
-    const fieldSchema = schema.shape[field];
-    nextData[field] = resolvePlaceholderValue(
-      field,
-      isFieldLike(fieldSchema) ? fieldSchema : undefined,
-    );
+    const placeholder = generatePlaceholder(field, schema.shape[field]);
+    nextData[field] = placeholder.value;
+    if (!placeholder.isValid) {
+      unresolved.push(field);
+    }
   }
 
-  return nextData;
+  return { data: nextData, unresolved };
+}
+
+/** Placeholders can contain a `bigint`, which JSON does not support. */
+function toJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === 'bigint' ? String(item) : item,
+  );
 }
 
 function formatFallbackPreview(
@@ -130,7 +74,7 @@ function formatFallbackPreview(
   if (placeholderEntries.length > 0) {
     lines.push('Placeholders:');
     for (const [key, value] of placeholderEntries) {
-      lines.push(`- ${key}: ${JSON.stringify(value)}`);
+      lines.push(`- ${key}: ${toJson(value)}`);
     }
   }
 
@@ -157,7 +101,8 @@ function getPreviewFilename(target: BuildTarget): string {
 /**
  * Lists every composition and fixture pair of the registry.
  *
- * @throws {Error} When a fixture name cannot be used in a file name, or two pairs share a file
+ * @throws {UserError} When the registry is empty, a fixture is not an object, its name cannot be
+ *   used in a file name, or two pairs share a file
  */
 function collectBuildTargets(registry: Promptype): BuildTarget[] {
   const targets: BuildTarget[] = [];
@@ -166,9 +111,15 @@ function collectBuildTargets(registry: Promptype): BuildTarget[] {
   for (const { composition, fixtures } of registry.getCompositions()) {
     for (const [name, data] of Object.entries(resolveFixturesToProcess(fixtures))) {
       if (name.trim() === '' || UNSAFE_FILENAME_CHARACTERS.test(name)) {
-        throw new Error(
+        throw new UserError(
           `Invalid fixture name ${JSON.stringify(name)} in composition "${composition.id}".\n` +
             'Fixture names are used in file names: they cannot be empty or contain < > : " / \\ | ? * or invisible characters.',
+        );
+      }
+
+      if (!isRecord(data)) {
+        throw new UserError(
+          `Fixture "${name}" of composition "${composition.id}" must be an object with the input fields.`,
         );
       }
 
@@ -178,7 +129,7 @@ function collectBuildTargets(registry: Promptype): BuildTarget[] {
       const fileKey = filename.normalize('NFC').toLowerCase();
       const existing = targetsByFile.get(fileKey);
       if (existing) {
-        throw new Error(
+        throw new UserError(
           `Fixtures "${existing.composition.id}/${existing.name}" and "${composition.id}/${name}" ` +
             `write the same preview file: ${filename}\nRename one of the fixtures.`,
         );
@@ -189,39 +140,44 @@ function collectBuildTargets(registry: Promptype): BuildTarget[] {
     }
   }
 
+  if (targets.length === 0) {
+    throw new UserError('The registry has no compositions. Add one to the config file.');
+  }
+
   return targets;
 }
 
 /**
  * Applies the composition and fixture filters.
  *
- * @throws {Error} When a filter matches nothing
+ * @throws {UserError} When a filter matches nothing
  */
 function filterBuildTargets(
   targets: BuildTarget[],
   compositionId: string | undefined,
   fixtureName: string | undefined,
 ): BuildTarget[] {
-  const compositionTargets = compositionId
-    ? targets.filter((target) => target.composition.id === compositionId)
-    : targets;
+  const compositionTargets =
+    compositionId !== undefined
+      ? targets.filter((target) => target.composition.id === compositionId)
+      : targets;
 
-  if (compositionId && compositionTargets.length === 0) {
+  if (compositionId !== undefined && compositionTargets.length === 0) {
     const ids = [...new Set(targets.map((target) => target.composition.id))];
-    throw new Error(
+    throw new UserError(
       `Composition "${compositionId}" not found.\nAvailable compositions: ${ids.join(', ') || '(none)'}`,
     );
   }
 
-  if (!fixtureName) {
+  if (fixtureName === undefined) {
     return compositionTargets;
   }
 
   const fixtureTargets = compositionTargets.filter((target) => target.name === fixtureName);
   if (fixtureTargets.length === 0) {
     const names = [...new Set(compositionTargets.map((target) => target.name))];
-    throw new Error(
-      `Fixture "${fixtureName}" not found${compositionId ? ` in composition "${compositionId}"` : ''}.\n` +
+    throw new UserError(
+      `Fixture "${fixtureName}" not found${compositionId !== undefined ? ` in composition "${compositionId}"` : ''}.\n` +
         `Available fixtures: ${names.join(', ') || '(none)'}`,
     );
   }
@@ -284,7 +240,7 @@ async function cleanupStalePreviews(
  * @param registry - Promptype registry instance
  * @param options - Generation options
  * @returns Build statistics with totals, warnings and failures
- * @throws {Error} When a filter matches nothing, a fixture name is invalid or two previews share a file
+ * @throws {UserError} When a filter matches nothing, a fixture name is invalid or two previews share a file
  *
  * @example
  * // Generate with metadata headers (default)
@@ -312,7 +268,7 @@ export async function generatePreviews(
   await mkdir(outPath, { recursive: true });
 
   // Stale cleanup is only safe on full fixture builds.
-  if (clean && !fixtureName) {
+  if (clean && fixtureName === undefined) {
     const targetCompositionIds = new Set(buildTargets.map((target) => target.composition.id));
     const expectedFilenames = new Set(registryTargets.map(getPreviewFilename));
     await cleanupStalePreviews(outPath, targetCompositionIds, expectedFilenames);
@@ -333,14 +289,15 @@ export async function generatePreviews(
     if (analysis.status === 'partial') {
       fixtureWarningMessage = `partial fixture (missing: ${analysis.missing.join(', ')})`;
     } else if (analysis.status === 'placeholder') {
-      fixtureWarningMessage = 'placeholder fixture (no inputs provided)';
+      fixtureWarningMessage = 'placeholder fixture (no required inputs provided)';
     }
 
     const sourceData = data;
-    const dataWithPlaceholders =
-      analysis.status === 'complete'
-        ? sourceData
-        : applyMissingPlaceholders(composition.schema, sourceData, analysis.missing);
+    const { data: dataWithPlaceholders, unresolved } = applyMissingPlaceholders(
+      composition.schema,
+      sourceData,
+      analysis.missing,
+    );
 
     let rendered: string;
     let buildFailed = false;
@@ -349,9 +306,14 @@ export async function generatePreviews(
       rendered = composition.build(dataWithPlaceholders).asString();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // A complete fixture must build; an incomplete one can fail because of its placeholders
-      buildFailed = analysis.status === 'complete';
-      rendered = formatFallbackPreview(dataWithPlaceholders, {
+      // A complete fixture must build, and the values an incomplete one has must be valid.
+      // Otherwise the cause is a placeholder.
+      buildFailed = analysis.status === 'complete' || analysis.invalid.length > 0;
+      // Only the placeholders: fixture values can have circular references
+      const placeholders = Object.fromEntries(
+        analysis.missing.map((field) => [field, dataWithPlaceholders[field]]),
+      );
+      rendered = formatFallbackPreview(placeholders, {
         title: buildFailed
           ? 'Preview failed: the prompt could not be built.'
           : 'Preview generated with placeholder fallback.',
@@ -362,7 +324,8 @@ export async function generatePreviews(
         logger.error(`Failed to generate preview for ${composition.id}/${name}`, error);
       } else {
         logger.warn(
-          `${composition.id}/${name}: using fallback preview due to placeholder rendering constraints`,
+          `${composition.id}/${name}: using fallback preview, the prompt does not build with placeholders` +
+            (unresolved.length > 0 ? ` (add to the fixture: ${unresolved.join(', ')})` : ''),
         );
       }
     }
@@ -421,6 +384,9 @@ export async function generatePreviews(
       if (fixtureWarningMessage) {
         logger.warnDetail(fixtureWarningMessage);
         totalWarnings++;
+      }
+      if (analysis.unknown.length > 0) {
+        logger.warnDetail(`fields not in the schema: ${analysis.unknown.join(', ')}`);
       }
 
       totalBuilds++;

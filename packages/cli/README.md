@@ -39,7 +39,7 @@ Options:
 - Metadata header controls (`--no-metadata`)
 - Stale preview cleanup by default (`--no-clean` to disable)
 - Default output directory: `.promptype/builds`
-- Exit code `1` when the config, a filter or a complete fixture fails, so CI can catch it
+- Exit code `1` when the config, a filter, a complete fixture or a fixture value fails, so CI can catch it
 
 ## License
 

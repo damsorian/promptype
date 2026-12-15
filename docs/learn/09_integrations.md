@@ -16,6 +16,8 @@ const response = await client.chat.completions.create({
 });
 ```
 
+Without `messageRoles`, `asMessages()` returns a single `system` message. Promptype inserts values without escaping, so map the components with user text to the `user` role, and set the values of `system` components from trusted code.
+
 ## Mastra
 
 ```typescript

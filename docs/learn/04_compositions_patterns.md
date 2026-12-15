@@ -9,10 +9,14 @@ import { createPromptComposition, RACE_PATTERN } from 'promptype';
 
 const composition = createPromptComposition({
   id: 'race-example',
-  components: [roleComponent, actionComponent, contextComponent, expectationComponent],
+  components: [roleComponent, actionComponent, contextComponent, examplesComponent],
   pattern: RACE_PATTERN,
 });
 ```
+
+The component keys must match the pattern's: `role`, `action`, `context` and `examples` for `RACE_PATTERN`.
+
+Other prebuilt patterns: `COSTAR_PATTERN`, `CHAIN_OF_THOUGHT_PATTERN`, `FEW_SHOT_PATTERN` and `COMPOSITION_REACT_PATTERN`.
 
 ## Create a Custom Pattern
 
@@ -21,11 +25,7 @@ import { createCompositionPattern } from 'promptype';
 
 const customPattern = createCompositionPattern({
   id: 'custom-structure',
-  components: [
-    { key: 'role' },
-    { key: 'task' },
-    { key: 'rules' },
-  ],
+  components: [{ key: 'role' }, { key: 'task' }, { key: 'rules' }],
 });
 ```
 

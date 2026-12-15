@@ -8,8 +8,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -23,8 +22,6 @@
     "lint": "prettier --write . --cache --ignore-path ../../.prettierignore --log-level error && eslint . --fix",
     "lint:ci": "prettier --check . --cache --ignore-path ../../.prettierignore --log-level error && eslint .",
     "pack": "npm pack --dry-run",
-    "preversion": "npm run validate:ci",
-    "prepublishOnly": "npm run validate:ci",
     "validate": "npm run build && npm run lint && npm test",
     "validate:ci": "npm run build && npm run lint:ci && npm test"
   },
@@ -60,11 +57,10 @@
     "url": "https://github.com/mindtone-ai/promptype/issues"
   },
   "peerDependencies": {
-    "zod": "^4.1.12"
+    "zod": "^4.6.6"
   },
   "dependencies": {
-    "@toon-format/toon": "4.4.0",
-    "tslib": "2.9.1"
+    "@toon-format/toon": "~4.4.0"
   },
   "devDependencies": {
     "zod": "4.6.7"

@@ -9,4 +9,3 @@ export type {
   ComponentMetadata,
 } from './core.types.js';
 export { formatValidationError } from './errors/index.js';
-export type { OptimizerConfig, OptimizationMetadata } from '../component/optimizer/index.js';

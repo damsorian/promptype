@@ -12,15 +12,15 @@ export interface ChainPatternStep {
    *
    * @example 'draft' | 'critique' | 'refine'
    */
-  id: string;
+  readonly id: string;
 
   /**
    * An optional description of what this step represents.
-   * Useful for documentation and error messages.
+   * Useful for documentation.
    *
    * @example 'Initial content generation step'
    */
-  description?: string;
+  readonly description?: string;
 }
 
 /**
@@ -35,17 +35,17 @@ export interface ChainPatternConfig {
    * Unique identifier for this chain pattern.
    * @example 'draft-critique-refine' | 'react' | 'chain-of-density'
    */
-  id: string;
+  readonly id: string;
 
   /**
    * Optional description of the pattern's purpose.
    */
-  description?: string;
+  readonly description?: string;
 
   /**
    * Ordered array of composition steps required by this pattern.
    */
-  readonly steps: ChainPatternStep[];
+  readonly steps: readonly ChainPatternStep[];
 }
 
 /**
@@ -79,12 +79,12 @@ export interface ChainPattern {
    * Unique identifier for the chain pattern.
    * @example 'draft-critique-refine' | 'react'
    */
-  id: string;
+  readonly id: string;
 
   /**
    * An optional description of the pattern and its intended use case.
    */
-  description?: string;
+  readonly description?: string;
 
   /**
    * Ordered array of composition steps required by this pattern.

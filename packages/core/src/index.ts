@@ -15,7 +15,14 @@ export type {
 
 // --- Export Component Feature ---
 export { createPromptComponent } from './component/index.js';
-export type { EmptyShape, PromptComponent, PromptComponentConfig } from './component/index.js';
+export type {
+  ComponentRenderResult,
+  EmptyShape,
+  PromptComponent,
+  PromptComponentConfig,
+  TemplateFunction,
+  TemplateFunctionParams,
+} from './component/index.js';
 
 // --- Export Composition Feature ---
 export { createPromptComposition } from './composition/index.js';
@@ -23,6 +30,7 @@ export type {
   ComposableComponent,
   InferredSchema,
   InferredShape,
+  MessageRole,
   PromptComposition,
   PromptCompositionConfig,
   WrapperStyle,
@@ -50,7 +58,7 @@ export type { PromptChain, PromptChainConfig, ChainHistory, ChainProgress } from
 
 // --- Export Chain Pattern Feature ---
 export { createChainPattern } from './chain/pattern/index.js';
-export type { ChainPattern, ChainPatternStep } from './chain/pattern/index.js';
+export type { ChainPattern, ChainPatternConfig, ChainPatternStep } from './chain/pattern/index.js';
 export {
   PREBUILT_CHAIN_PATTERNS,
   DRAFT_CRITIQUE_REFINE_PATTERN,

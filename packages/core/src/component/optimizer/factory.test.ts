@@ -1,24 +1,6 @@
-import { shouldOptimize, optimizeInput } from './index';
+import { encode } from '@toon-format/toon';
+import { optimizeInput, shouldOptimize, validateOptimizerConfig } from './index';
 import type { OptimizerConfig } from './types';
-
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    if (typeof value === 'object' && value !== null) {
-      return Object.entries(value)
-        .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
-        .join('\n');
-    }
-    return JSON.stringify(value);
-  },
-}));
 
 describe('shouldOptimize', () => {
   it('should return true for arrays of objects', () => {
@@ -73,7 +55,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual(input);
     expect(result.optimized.users).toBeDefined();
     expect(result.optimized.users).toContain('[2]{id,name,role}');
     // Exact shape: no token metrics in optimization metadata
@@ -88,7 +69,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual(input);
     expect(result.optimized.config).toBeDefined();
     expect(result.metadata.keysOptimized).toEqual(['config']);
   });
@@ -103,7 +83,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual(input);
     expect(result.optimized).toEqual({});
     expect(result.metadata.keysOptimized).toEqual([]);
   });
@@ -122,7 +101,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual(input);
     expect(result.optimized.users).toBeDefined();
     expect(result.optimized.config).toBeDefined();
     expect(result.optimized.name).toBeUndefined();
@@ -131,57 +109,51 @@ describe('optimizeInput', () => {
     expect(result.metadata.keysOptimized).toContain('config');
   });
 
-  describe('custom TOON configuration', () => {
-    it('should accept custom EncodeOptions instead of boolean', () => {
-      const input = {
-        users: [
-          { id: 1, name: 'Alice' },
-          { id: 2, name: 'Bob' },
-        ],
-      };
-      const config: OptimizerConfig = {
-        toon: {
-          delimiter: '|',
-          indent: 0,
-          lengthMarker: true,
-        },
-      };
+  it('should pass the TOON options to the encoder', () => {
+    const users = [{ id: 1, profile: { name: 'Alice' } }];
+    const toon = { delimiter: '|', indentSize: 4 } as const;
 
-      const result = optimizeInput(input, config);
+    const result = optimizeInput({ users }, { toon });
 
-      expect(result.original).toEqual(input);
-      expect(result.optimized.users).toBeDefined();
-      expect(result.metadata.keysOptimized).toEqual(['users']);
+    expect(result.optimized['users']).toBe(encode(users, toon));
+    expect(result.optimized['users']).not.toBe(encode(users));
+  });
+
+  it('should encode the JSON form of values TOON does not support', () => {
+    class Point {
+      x = 1;
+    }
+
+    const { optimized } = optimizeInput(
+      { point: new Point(), map: new Map([['a', 1]]), dates: { at: new Date(0) } },
+      { toon: true },
+    );
+
+    expect(optimized).toEqual({
+      point: 'x: 1',
+      map: 'a: 1',
+      dates: 'at: "1970-01-01T00:00:00.000Z"',
     });
+  });
 
-    it('should merge custom config with defaults', () => {
-      const input = {
-        data: { key: 'value' },
-      };
-      const config: OptimizerConfig = {
-        toon: {
-          delimiter: ';', // custom
-          // Other options use TOON's native defaults
-        },
-      };
+  it('should leave out values without a TOON form', () => {
+    const { optimized, metadata } = optimizeInput(
+      { empty: {}, list: [], set: new Set(), at: new Date(0) },
+      { toon: true },
+    );
 
-      const result = optimizeInput(input, config);
+    expect(optimized).toEqual({});
+    expect(optimized.constructor).toBeUndefined();
+    expect(metadata.keysOptimized).toEqual([]);
+  });
 
-      expect(result.optimized.data).toBeDefined();
-      expect(result.metadata.keysOptimized).toEqual(['data']);
-    });
+  it('should not optimize deeply nested values, which would multiply their size', () => {
+    const nest = (levels: number): unknown =>
+      Array.from({ length: levels }).reduce<unknown>((value) => ({ n: value }), 1);
 
-    it('should still work with boolean true (backward compatible)', () => {
-      const input = {
-        users: [{ id: 1 }],
-      };
-      const config: OptimizerConfig = { toon: true };
+    const { metadata } = optimizeInput({ ok: nest(20), deep: nest(21) }, { toon: true });
 
-      const result = optimizeInput(input, config);
-
-      expect(result.optimized.users).toBeDefined();
-      expect(result.metadata.keysOptimized).toEqual(['users']);
-    });
+    expect(metadata.keysOptimized).toEqual(['ok']);
   });
 
   it('should return no optimized keys when no values are optimizable', () => {
@@ -202,7 +174,6 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual({});
     expect(result.optimized).toEqual({});
     expect(result.metadata.keysOptimized).toEqual([]);
   });
@@ -237,8 +208,31 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.original).toEqual(input);
     expect(result.optimized.data).toBeDefined();
     expect(result.metadata.keysOptimized).toEqual(['data']);
+  });
+});
+
+describe('validateOptimizerConfig', () => {
+  it.each([undefined, true, false, {}, { delimiter: '|', indentSize: 4 }])(
+    'should accept toon: %j',
+    (toon) => {
+      expect(() => {
+        validateOptimizerConfig({ toon } as OptimizerConfig, 'component "a"');
+      }).not.toThrow();
+    },
+  );
+
+  it.each([
+    [{ toom: true }, /Unknown option "toom" in optimizer of component "a"/],
+    [{ toon: { keyFolding: 'safe' } }, /Unknown option "keyFolding" in "toon"/],
+    [{ toon: 'yes' }, /Invalid "toon" option in optimizer of component "a"/],
+    [{ toon: null }, /Invalid "toon" option/],
+    [{ toon: { delimiter: ';' } }, /Invalid TOON options in optimizer of component "a"/],
+    [{ toon: { indentSize: -1 } }, /Invalid TOON options/],
+  ])('should reject %j', (config, message) => {
+    expect(() => {
+      validateOptimizerConfig(config as OptimizerConfig, 'component "a"');
+    }).toThrow(message);
   });
 });

@@ -1,1 +1,1 @@
-export { analyzeFixtureStatus } from './fixture-analyzer.js';
+export { analyzeFixtureStatus, isOptionalField } from './fixture-analyzer.js';

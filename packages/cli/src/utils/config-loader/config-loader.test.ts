@@ -71,12 +71,20 @@ describe('loadConfig', () => {
     }
   });
 
-  it('should rethrow errors that already include "Config file"', async () => {
-    const { dir, file } = await createTempConfig('throw new Error("Config file exploded");');
+  it('should reject a directory', async () => {
+    await expect(loadConfig(tmpdir())).rejects.toThrow('Config file not found');
+  });
+
+  it('should keep the original error and its stack', async () => {
+    const { dir, file } = await createTempConfig('throw new Error("runtime exploded");');
 
     try {
-      await expect(loadConfig(file)).rejects.toThrow('Config file exploded');
-      await expect(loadConfig(file)).rejects.not.toThrow('Failed to load config file');
+      const error = await loadConfig(file).catch((reason: unknown) => reason as Error);
+
+      expect(error).toBeInstanceOf(Error);
+      const { cause, stack } = error as Error;
+      expect((cause as Error).message).toBe('runtime exploded');
+      expect(stack).toBe((cause as Error).stack);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

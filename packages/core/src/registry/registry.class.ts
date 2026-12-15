@@ -1,4 +1,5 @@
 import { assertKnownOptions } from '../utils/errors/index.js';
+import type { PromptComposition } from '../composition/composition.types.js';
 import { PromptypeConfig, CompositionEntry, CompositionInput } from './registry.types.js';
 
 /**
@@ -85,6 +86,7 @@ export class Promptype {
    * @param config - Registry configuration with compositions
    * @throws {Error} When duplicate composition IDs are found
    * @throws {Error} When the config or a composition entry has an unknown option
+   * @throws {Error} When an entry is neither a composition nor `{ composition, fixtures }`
    *
    * @example
    * // Direct format
@@ -104,6 +106,9 @@ export class Promptype {
    */
   constructor(config: PromptypeConfig) {
     assertKnownOptions(config, REGISTRY_OPTIONS, 'registry config');
+    if (!Array.isArray(config.compositions)) {
+      throw new Error('[Promptype] Registry config needs a "compositions" array.');
+    }
     const normalizedEntries = this.normalizeEntries(config.compositions);
     this.validateUniqueIds(normalizedEntries);
     this._compositions = normalizedEntries;
@@ -112,7 +117,7 @@ export class Promptype {
   /**
    * Get all compositions with their fixture data.
    *
-   * Returns the complete array of composition entries, each containing
+   * Returns a new array with all the composition entries, each containing
    * a composition and its associated fixture data.
    *
    * Primary method used by CLI for preview generation.
@@ -141,7 +146,7 @@ export class Promptype {
    * }
    */
   getCompositions(): CompositionEntry[] {
-    return this._compositions;
+    return [...this._compositions];
   }
 
   /**
@@ -181,15 +186,36 @@ export class Promptype {
   }
 
   /**
-   * Type guard to distinguish between CompositionEntry and PromptComposition.
-   *
-   * @param input - The input to check
-   * @returns True if input is CompositionEntry, false if PromptComposition
+   * Type guard for objects made by `createPromptComposition`.
    *
    * @private
    */
-  private isCompositionEntry(input: CompositionInput): input is CompositionEntry {
-    return 'composition' in input && typeof input === 'object';
+  private isComposition(input: unknown): input is PromptComposition {
+    return (
+      typeof input === 'object' &&
+      input !== null &&
+      'id' in input &&
+      'schema' in input &&
+      'build' in input &&
+      typeof input.build === 'function'
+    );
+  }
+
+  /**
+   * Type guard to distinguish between CompositionEntry and PromptComposition.
+   *
+   * @param input - The input to check
+   * @returns True if input is an object with a valid `composition`
+   *
+   * @private
+   */
+  private isCompositionEntry(input: unknown): input is CompositionEntry {
+    return (
+      typeof input === 'object' &&
+      input !== null &&
+      'composition' in input &&
+      this.isComposition(input.composition)
+    );
   }
 
   /**
@@ -205,9 +231,16 @@ export class Promptype {
    * @private
    */
   private normalizeEntries(inputs: CompositionInput[]): CompositionEntry[] {
-    return inputs.map((input) => {
-      if (!this.isCompositionEntry(input)) {
+    return inputs.map((input, index) => {
+      if (this.isComposition(input)) {
         return { composition: input, fixtures: undefined };
+      }
+
+      if (!this.isCompositionEntry(input)) {
+        throw new Error(
+          `[Promptype] Registry entry ${String(index)} is not valid.\n` +
+            `> Pass a composition or { composition, fixtures }, with a composition made by createPromptComposition().`,
+        );
       }
 
       assertKnownOptions(
@@ -215,7 +248,16 @@ export class Promptype {
         COMPOSITION_ENTRY_OPTIONS,
         `registry entry "${input.composition.id}"`,
       );
-      // Kept by reference: entries come from trusted config and are not mutated here
+
+      const fixtures: unknown = input.fixtures;
+      if (
+        fixtures !== undefined &&
+        (typeof fixtures !== 'object' || fixtures === null || Array.isArray(fixtures))
+      ) {
+        throw new Error(
+          `[Promptype] Fixtures of registry entry "${input.composition.id}" must be an object with fixture names as keys.`,
+        );
+      }
       return input;
     });
   }

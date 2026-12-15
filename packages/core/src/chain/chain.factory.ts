@@ -1,7 +1,35 @@
 import { PromptChain, PromptChainConfig, ChainHistory } from './chain.types.js';
 import { PromptComposition } from '../composition/composition.types.js';
 import { UniversalPromptInstance } from '../utils/core.types.js';
+import { assertKnownOptions } from '../utils/errors/index.js';
 import { ChainPattern } from './pattern/chain-pattern.types.js';
+
+/**
+ * Options accepted by {@link createPromptChain}.
+ * `satisfies` keeps this list in sync with {@link PromptChainConfig}.
+ * @internal
+ */
+const CHAIN_OPTIONS = {
+  id: true,
+  description: true,
+  steps: true,
+  pattern: true,
+} as const satisfies Record<keyof PromptChainConfig, true>;
+
+/**
+ * Validates that a chain ID follows the format of composition IDs.
+ *
+ * @throws {Error} When the ID does not match /^[a-z][a-z0-9-_]*$/i
+ * @internal
+ */
+function _validateChainId(id: unknown): void {
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9-_]*$/i.test(id)) {
+    throw new Error(
+      `[Promptype] Invalid chain ID: "${String(id)}".\n` +
+        `> IDs must start with a letter and contain only letters, numbers, hyphens, or underscores.`,
+    );
+  }
+}
 
 /**
  * Validates that all composition IDs in steps are unique.
@@ -24,7 +52,7 @@ import { ChainPattern } from './pattern/chain-pattern.types.js';
  *
  * @internal
  */
-function _validateUniqueIds(steps: PromptComposition[], chainId: string): void {
+function _validateUniqueIds(steps: readonly PromptComposition[], chainId: string): void {
   const ids = steps.map((comp) => comp.id);
   const uniqueIds = new Set(ids);
 
@@ -73,7 +101,7 @@ function _validateUniqueIds(steps: PromptComposition[], chainId: string): void {
  * @internal
  */
 function _validateChainPattern(
-  steps: PromptComposition[],
+  steps: readonly PromptComposition[],
   pattern: ChainPattern,
   chainId: string,
 ): void {
@@ -119,9 +147,14 @@ function _validateChainPattern(
  *
  * For single prompts or stateless compositions, use {@link createPromptComposition} instead.
  *
+ * **A chain holds the state of one run.** Create one per request or conversation, for example
+ * with a function that calls `createPromptChain`. Requests that share a chain mix their steps
+ * and history.
+ *
  * @param config - The chain configuration object
  * @returns A PromptChain instance with stateful navigation methods
  *
+ * @throws {Error} When the ID is not valid or an option is unknown
  * @throws {Error} When steps array is empty
  * @throws {Error} When steps contain duplicate composition IDs
  * @throws {Error} When pattern validation fails (missing IDs or wrong order)
@@ -133,25 +166,27 @@ function _validateChainPattern(
  *
  * @example
  * // Basic usage - iterative content refinement
- * const chain = createPromptChain({
- *   id: 'draft-critique-refine',
- *   description: 'Iterative content refinement',
- *   steps: [draftComp, critiqueComp, refineComp]
- * });
+ * const createRefinementChain = () =>
+ *   createPromptChain({
+ *     id: 'draft-critique-refine',
+ *     description: 'Iterative content refinement',
+ *     steps: [draftComp, critiqueComp, refineComp]
+ *   });
  *
- * // Execute sequentially
+ * // Execute sequentially: next() takes the input of the step it advances to
+ * const chain = createRefinementChain();
  * const draft = chain.current({ topic: 'AI Ethics' });
- * const critique = chain.next({ ...data, draft: draftResponse });
+ * const critique = chain.next({ draft: draftResponse });
  * const final = chain.next({ draft: draftResponse, critique: critiqueResponse });
  *
  * @example
  * // With pattern validation - ensures correct structure
- * import { REACT_PATTERN } from 'promptype';
+ * import { CHAIN_REACT_PATTERN } from 'promptype';
  *
  * const chain = createPromptChain({
  *   id: 'react-agent',
  *   steps: [thoughtComp, actionComp, observationComp],
- *   pattern: REACT_PATTERN // Validates step structure
+ *   pattern: CHAIN_REACT_PATTERN // Validates step structure
  * });
  *
  * @example
@@ -174,7 +209,13 @@ function _validateChainPattern(
  * });
  */
 export function createPromptChain(config: PromptChainConfig): PromptChain {
-  const { id, description, steps, pattern } = config;
+  const { id, description, pattern } = config;
+
+  _validateChainId(id);
+  assertKnownOptions(config, CHAIN_OPTIONS, `chain "${id}"`);
+
+  // Frozen copy: changing the steps later would bypass the checks below
+  const steps = Object.freeze([...config.steps]);
 
   // Validation: steps must not be empty
   if (steps.length === 0) {
@@ -204,42 +245,22 @@ export function createPromptChain(config: PromptChainConfig): PromptChain {
     data: unknown,
     context?: Record<string, unknown>,
   ): UniversalPromptInstance | null {
-    if (currentIndex >= steps.length) {
-      return null;
-    }
-
-    const currentComposition = steps[currentIndex];
-    if (!currentComposition) return null;
-    return currentComposition.build(data, { context });
+    return steps[currentIndex]?.build(data, { context }) ?? null;
   }
 
   function next(data: unknown, context?: Record<string, unknown>): UniversalPromptInstance | null {
-    // If already completed, return null
-    if (currentIndex >= steps.length) {
-      return null;
+    const executedStep = steps[currentIndex];
+    if (!executedStep) {
+      return null; // Already completed
     }
 
-    // Record current step in history before advancing
-    const currentComposition = steps[currentIndex];
-    if (!currentComposition) return null;
-    history.push({
-      index: currentIndex,
-      id: currentComposition.id,
-      timestamp: new Date(),
-    });
+    // Build before changing the state: invalid data must not skip a step
+    const prompt = steps[currentIndex + 1]?.build(data, { context }) ?? null;
 
-    // Advance to next step
+    history.push({ index: currentIndex, id: executedStep.id, timestamp: new Date() });
     currentIndex++;
 
-    // Check if we've completed after advancing
-    if (currentIndex >= steps.length) {
-      return null;
-    }
-
-    // Build the new current step
-    const nextComposition = steps[currentIndex];
-    if (!nextComposition) return null;
-    return nextComposition.build(data, { context });
+    return prompt;
   }
 
   function reset(): void {
@@ -256,13 +277,12 @@ export function createPromptChain(config: PromptChainConfig): PromptChain {
   }
 
   function getNextStep(): PromptComposition | null {
-    const nextIndex = currentIndex + 1;
-    return nextIndex < steps.length ? (steps[nextIndex] ?? null) : null;
+    return steps[currentIndex + 1] ?? null;
   }
 
   function getHistory(): ChainHistory[] {
-    // Return a shallow copy to prevent external mutations
-    return [...history];
+    // Copy the records too, so callers cannot change the history
+    return history.map((record) => ({ ...record, timestamp: new Date(record.timestamp) }));
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -270,17 +290,14 @@ export function createPromptChain(config: PromptChainConfig): PromptChain {
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   function getStep(index: number): PromptComposition {
-    if (index < 0 || index >= steps.length) {
+    const step = steps[index];
+    if (!step) {
       throw new Error(
         `[Promptype] Chain "${id}" step index out of bounds.\n` +
           `> Requested index: ${String(index)}\n` +
           `> Valid range: 0 to ${String(steps.length - 1)}\n` +
           `> Total steps: ${String(steps.length)}`,
       );
-    }
-    const step = steps[index];
-    if (!step) {
-      throw new Error(`[Promptype] Chain "${id}" step not found at index ${String(index)}`);
     }
     return step;
   }
@@ -293,55 +310,35 @@ export function createPromptChain(config: PromptChainConfig): PromptChain {
   // Return Immutable API Object
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  // We use Object.defineProperties to create computed properties (getters)
-  // that access the closure's mutable state (currentIndex, history).
-  //
-  // This pattern provides:
-  // - Reactive properties: `completed` and `progress` always reflect current state
-  // - Ergonomic API: `chain.completed` instead of method calls
-  // - Type safety: TypeScript infers readonly properties correctly
-  // - Immutability: `configurable: false` prevents property redefinition
-  // - Enumeration: `enumerable: true` makes them visible in Object.keys()
-  //
-  // Alternative considered: getter syntax on class (rejected for functional style)
-  return Object.defineProperties(
-    {
-      // Static configuration (readonly via interface)
-      id,
-      description,
-      steps, // Return original reference (readonly interface prevents mutations)
-      pattern,
+  // `completed` and `progress` are getters, so they always reflect the current state
+  const chain: PromptChain = {
+    // Static configuration
+    id,
+    description,
+    steps,
+    pattern,
 
-      // Stateful navigation methods
-      current,
-      next,
-      reset,
+    // Stateful navigation methods
+    current,
+    next,
+    reset,
 
-      // State introspection methods
-      getCurrentIndex,
-      getNextStep,
-      getHistory,
-
-      // Helper methods
-      getStep,
-      getStepById,
+    // State introspection
+    getCurrentIndex,
+    getNextStep,
+    getHistory,
+    get completed() {
+      return currentIndex >= steps.length;
     },
-    {
-      // Computed properties - reactive getters that access closure state
-      completed: {
-        get: () => currentIndex >= steps.length,
-        enumerable: true, // Visible in Object.keys(), spread, etc.
-        configurable: false, // Cannot be redefined or deleted
-      },
-      progress: {
-        get: () => {
-          const total = steps.length;
-          const percentage = total > 0 ? (currentIndex / total) * 100 : 0;
-          return { current: currentIndex, total, percentage };
-        },
-        enumerable: true,
-        configurable: false,
-      },
+    get progress() {
+      const total = steps.length;
+      return { current: currentIndex, total, percentage: (currentIndex / total) * 100 };
     },
-  ) as PromptChain;
+
+    // Helper methods
+    getStep,
+    getStepById,
+  };
+
+  return Object.freeze(chain);
 }

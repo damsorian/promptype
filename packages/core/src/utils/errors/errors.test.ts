@@ -200,12 +200,49 @@ describe('formatValidationError', () => {
 
       if (!result.success) {
         const formatted = formatValidationError(result.error, 'userInput');
-        expect(formatted).toContain('[Promptype] Validation failed for "userInput"');
+        expect(formatted).toContain('[Promptype] Validation failed for userInput');
         expect(formatted).toContain('string');
         expect(formatted).toContain('number');
       } else {
         fail('Expected validation to fail');
       }
+    });
+
+    it('should make control characters of input keys visible', () => {
+      const result = z
+        .strictObject({})
+        .safeParse({ 'x\n[Promptype] fake\u001b[31m\u009b\u007f\u202e': 1 });
+
+      const formatted = formatValidationError(result.error as z.ZodError);
+      expect(formatted).not.toMatch(/[\u001b\u009b\u007f\u202e]/);
+      expect(formatted).not.toContain('\n[Promptype] fake');
+      expect(formatted).toContain('x\\u{a}[Promptype] fake\\u{1b}[31m\\u{9b}\\u{7f}\\u{202e}');
+    });
+
+    it('should list the problems of each union option', () => {
+      const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.number() })]);
+      const result = schema.safeParse({ a: 1 });
+
+      const formatted = formatValidationError(result.error as z.ZodError);
+      expect(formatted).toMatch(/Option 1: a: .*expected string/);
+      expect(formatted).toMatch(/Option 2: b: .*expected number/);
+    });
+
+    it('should limit the size of the message', () => {
+      const option = z.strictObject({ a: z.string(), b: z.string() });
+      const schema = z.array(z.union(Array.from({ length: 30 }, () => option)));
+      const item = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`key${i}`, 1]));
+      const result = schema.safeParse(Array.from({ length: 100 }, () => item));
+
+      const formatted = formatValidationError(result.error as z.ZodError);
+      expect(formatted).toContain('… and 80 more issues');
+      expect(formatted.length).toBeLessThan(150_000);
+    });
+
+    it('should format symbol keys in the path', () => {
+      const result = z.record(z.symbol(), z.string()).safeParse({ [Symbol('id')]: 1 });
+
+      expect(formatValidationError(result.error as z.ZodError)).toContain('Symbol(id)');
     });
 
     it('should handle root-level errors with <root> path', () => {
@@ -253,7 +290,7 @@ describe('formatValidationError', () => {
 
       if (!result.success) {
         const formatted = formatValidationError(result.error, 'config:apiKey');
-        expect(formatted).toContain('[Promptype] Validation failed for "config:apiKey"');
+        expect(formatted).toContain('[Promptype] Validation failed for config:apiKey');
         expect(formatted).toContain('Path: <root>');
       } else {
         fail('Expected validation to fail');

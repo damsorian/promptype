@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { UserError } from '../user-error/index.js';
 import type { MockInstance } from 'vitest';
 
 describe('logger', () => {
@@ -66,16 +67,6 @@ describe('logger', () => {
     });
   });
 
-  describe('detail', () => {
-    it('should log indented detail message', () => {
-      logger.detail('Output: .promptype/builds');
-
-      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
-      const loggedMessage = consoleLogSpy.mock.calls[0][0];
-      expect(loggedMessage).toContain('Output: .promptype/builds');
-    });
-  });
-
   describe('blank', () => {
     it('should log a blank line', () => {
       logger.blank();
@@ -104,6 +95,15 @@ describe('logger', () => {
       expect(loggedMessage).toContain('Warning!');
     });
   });
+
+  it.each(['info', 'success', 'warn', 'warnDetail'] as const)(
+    'should strip control characters in %s',
+    (method) => {
+      logger[method]('bad\u001b[2J\u009bkey');
+
+      expect(consoleLogSpy.mock.calls[0][0]).toContain('bad[2Jkey');
+    },
+  );
 
   describe('warnDetail', () => {
     it('should log indented warning detail message in yellow', () => {
@@ -145,6 +145,23 @@ describe('logger', () => {
       expect(consoleErrorSpy.mock.calls[1][0]).toContain('Test error with stack');
       expect(consoleErrorSpy.mock.calls[2][0]).toContain('Object.<anonymous>');
     });
+
+    it('should not repeat the message in the stack', () => {
+      const error = new Error('first line\nsecond line');
+
+      logger.error('Failed', error);
+
+      expect(consoleErrorSpy.mock.calls[2][0]).not.toContain('line');
+    });
+
+    it.each([new UserError('Wrong option'), new Error('[Promptype] Validation failed')])(
+      'should leave out the stack of errors the message explains: %s',
+      (error) => {
+        logger.error('Failed', error);
+
+        expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+      },
+    );
 
     it('should log values that are not Error objects', () => {
       logger.error('Something failed', 'plain reason');
