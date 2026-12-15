@@ -25,7 +25,7 @@ describe('buildCommand', () => {
     } as unknown as Promptype;
 
     mockLoadConfig.mockResolvedValue(mockRegistry);
-    mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0 });
+    mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0, totalFailed: 0 });
 
     // Mock process.exit
     processExitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: number) => {
@@ -105,7 +105,7 @@ describe('buildCommand', () => {
 
   describe('success reporting', () => {
     it('should report successful build with correct count', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0, totalFailed: 0 });
 
       await buildCommand();
 
@@ -115,7 +115,7 @@ describe('buildCommand', () => {
     });
 
     it('should use singular form for single preview', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 1, totalWarnings: 0 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 1, totalWarnings: 0, totalFailed: 0 });
 
       await buildCommand();
 
@@ -158,7 +158,7 @@ describe('buildCommand', () => {
 
   describe('warnings', () => {
     it('should report warnings for incomplete fixtures', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 2 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 2, totalFailed: 0 });
 
       await buildCommand();
 
@@ -168,7 +168,7 @@ describe('buildCommand', () => {
     });
 
     it('should use singular form for single warning', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 3, totalWarnings: 1 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 3, totalWarnings: 1, totalFailed: 0 });
 
       await buildCommand();
 
@@ -177,7 +177,7 @@ describe('buildCommand', () => {
     });
 
     it('should not show warning message when no warnings', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0, totalFailed: 0 });
 
       await buildCommand();
 
@@ -187,7 +187,7 @@ describe('buildCommand', () => {
     });
 
     it('should warn when no previews generated', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0, totalFailed: 0 });
 
       await buildCommand();
 
@@ -276,34 +276,43 @@ describe('buildCommand', () => {
     });
   });
 
-  describe('edge cases - non-existent resources', () => {
-    it('should generate 0 builds when compositionId does not exist', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0 });
-
-      await buildCommand('non-existent-comp', { outdir: '.promptype/builds' });
-
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('No previews generated'),
-      );
+  describe('failed previews', () => {
+    afterEach(() => {
+      process.exitCode = undefined;
     });
 
-    it('should generate 0 builds when fixture does not exist', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0 });
+    it('should set exit code 1 and keep the summary when some previews fail', async () => {
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 2, totalWarnings: 0, totalFailed: 1 });
 
-      await buildCommand(undefined, {
-        outdir: '.promptype/builds',
-        fixture: 'non-existent-fixture',
-      });
+      await buildCommand();
 
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('No previews generated'),
+      expect(mockLogger.success).toHaveBeenCalledWith(
+        expect.stringContaining('Generated 2 previews'),
       );
+      expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('1 preview failed'));
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('should not report generated previews when all fail', async () => {
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0, totalFailed: 2 });
+
+      await buildCommand();
+
+      expect(mockLogger.success).not.toHaveBeenCalledWith(expect.stringContaining('Generated'));
+      expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('2 previews failed'));
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('should leave the exit code untouched when nothing fails', async () => {
+      await buildCommand();
+
+      expect(process.exitCode).toBeUndefined();
     });
   });
 
   describe('edge cases - multiple compositions', () => {
     it('should process multiple compositions successfully', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 10, totalWarnings: 2 });
+      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 10, totalWarnings: 2, totalFailed: 0 });
 
       await buildCommand(undefined, { outdir: '.promptype/builds' });
 

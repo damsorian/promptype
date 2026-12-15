@@ -31,3 +31,35 @@ jobs:
 
       - name: Run Validate
         run: npm run validate:ci
+
+  # Separate job: the ruleset requires a check named exactly "validate"
+  minimum-node:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup the minimum Node.js of promptype
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12.0'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages
+        run: npm run build:packages
+
+      - name: Load promptype
+        run: node --input-type=module -e "await import('promptype')"
+
+      - name: Setup the minimum Node.js of promptype-cli
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.18.0'
+
+      - name: Build previews from a TypeScript config
+        working-directory: examples/basic
+        run: node ../../packages/cli/dist/index.js build --outdir "$RUNNER_TEMP/previews"

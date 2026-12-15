@@ -49,6 +49,11 @@ export interface BuildStats {
    * Total number of files with warnings (partial/placeholder).
    */
   totalWarnings: number;
+
+  /**
+   * Total number of complete fixtures that failed to build, plus files that could not be written.
+   */
+  totalFailed: number;
 }
 
 /**

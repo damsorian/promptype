@@ -6,14 +6,19 @@
  * CLI for generating preview prompts from Promptype compositions.
  */
 
+import { readFileSync } from 'node:fs';
 import { program } from 'commander';
 import { buildCommand } from './commands/build.js';
 import type { BuildOptions } from './types.js';
 
+const { version } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf-8'),
+) as { version: string };
+
 program
   .name('promptype')
   .description('CLI for generating preview prompts from Promptype compositions')
-  .version('1.0.0');
+  .version(version);
 
 // Build command
 program
