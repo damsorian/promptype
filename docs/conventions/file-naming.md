@@ -12,45 +12,42 @@ TypeScript file naming pattern for consistency and clarity across the codebase.
 
 Use **dots** to separate feature name from type.
 
-| Feature    | File Examples                                      |
-| ---------- | -------------------------------------------------- |
-| component  | `component.factory.ts`, `component.types.ts`       |
-| composition| `composition.factory.ts`, `composition.types.ts`   |
-| chain      | `chain.factory.ts`, `chain.types.ts`               |
-| registry   | `registry.class.ts`, `registry.types.ts`           |
+| Feature     | File Examples                                    |
+| ----------- | ------------------------------------------------ |
+| component   | `component.factory.ts`, `component.types.ts`     |
+| composition | `composition.factory.ts`, `composition.types.ts` |
+| chain       | `chain.factory.ts`, `chain.types.ts`             |
+| registry    | `registry.class.ts`, `registry.types.ts`         |
 
 ## Multi-Word Features
 
 Use **hyphens** for feature name (compound words), **dots** for type separator.
 
-| Feature            | File Examples                                              |
-| ------------------ | ---------------------------------------------------------- |
-| composition-pattern| `composition-pattern.factory.ts`                           |
-|                    | `composition-pattern.types.ts`                             |
-|                    | `composition-pattern.prebuilt.ts`                          |
-| chain-pattern      | `chain-pattern.factory.ts`                                 |
-|                    | `chain-pattern.types.ts`                                   |
-|                    | `chain-pattern.prebuilt.ts`                                |
+| Feature             | File Examples                     |
+| ------------------- | --------------------------------- |
+| composition-pattern | `composition-pattern.factory.ts`  |
+|                     | `composition-pattern.types.ts`    |
+|                     | `composition-pattern.prebuilt.ts` |
+| chain-pattern       | `chain-pattern.factory.ts`        |
+|                     | `chain-pattern.types.ts`          |
+|                     | `chain-pattern.prebuilt.ts`       |
 
 ## Common File Types
 
-| Type        | Purpose                              | Example                              |
-| ----------- | ------------------------------------ | ------------------------------------ |
-| `.factory`  | Factory functions for creating instances | `component.factory.ts`          |
-| `.types`    | Type definitions and interfaces      | `component.types.ts`                 |
-| `.class`    | Class implementations                | `registry.class.ts`                  |
-| `.prebuilt` | Pre-built configurations/patterns    | `composition-pattern.prebuilt.ts`    |
+| Type        | Purpose                                  | Example                           |
+| ----------- | ---------------------------------------- | --------------------------------- |
+| `.factory`  | Factory functions for creating instances | `component.factory.ts`            |
+| `.types`    | Type definitions and interfaces          | `component.types.ts`              |
+| `.class`    | Class implementations                    | `registry.class.ts`               |
+| `.prebuilt` | Pre-built configurations/patterns        | `composition-pattern.prebuilt.ts` |
 
 ## Test Files
 
 Add `.test` before the `.ts` extension.
 
-```typescript
-// Source file
-composition-pattern.factory.ts
-
-// Test file
-composition-pattern.factory.test.ts
+```text
+composition-pattern.factory.ts        source file
+composition-pattern.factory.test.ts   test file
 ```
 
 ## Why This Convention?
@@ -118,6 +115,7 @@ packages/core/src/
 ## Migration Notes
 
 When renaming files:
+
 1. Update all imports in the same folder
 2. Search for cross-folder imports: `from './old-name'`
 3. Update `index.ts` re-exports

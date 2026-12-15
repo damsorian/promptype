@@ -43,7 +43,7 @@ template: ({ input, context }) => `Task: ${input.task} (${context?.env ?? 'defau
 String templates are checked when the component is created, so no `{{placeholder}}` and no unintended blank reaches the model:
 
 - Each placeholder (`{{key}}`, `{{input.key}}` or `{{optimized.key}}`) must match a schema field. A typo, or leftover `{{` or `}}`, throws.
-- A field that accepts `null` throws, because a default does not replace `null`. Remove `.nullable()` or map `null` to text with `.transform()`.
+- A field that accepts `null` throws, because a default does not replace `null`. This includes `z.any()` and `z.unknown()`. Remove `.nullable()` or map `null` to text with `.transform()`.
 - An optional field needs a default in the schema:
 
 ```typescript
@@ -60,7 +60,9 @@ template: 'Task: {{task}}. Note: {{note}}',
 template: ({ input }) => (input.note ? `Note: ${input.note}` : ''),
 ```
 
-Values are inserted as they are: a value that contains `{{other}}` or `$&` is not interpreted. Objects are inserted as JSON. `{{optimized.key}}` falls back to the input value when the optimizer does not optimize `key`.
+Values are inserted as they are: a value that contains `{{other}}` or `$&` is not interpreted. Dates are inserted in ISO format and other objects as JSON, with a `Map` as an object and a `Set` as an array. An empty string is inserted as it is; reject it in the schema with `.min(1)` if the text needs a value.
+
+Placeholders name a top-level field; paths such as `{{user.name}}` are not supported. Use a function template for them. `{{optimized.key}}` falls back to the input value when the optimizer does not optimize `key`.
 
 ## Render
 
@@ -68,6 +70,8 @@ Values are inserted as they are: a value that contains `{{other}}` or `$&` is no
 const result = roleComponent.render({ role: 'security reviewer' });
 console.log(result.content);
 ```
+
+Schemas and templates are synchronous: async refinements, async transforms and async templates throw. Load the data first and pass it as input.
 
 Use `render()` for component-level validation and output.
 Prefer `composition.build()` in production.

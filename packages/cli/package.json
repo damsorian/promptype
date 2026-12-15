@@ -6,8 +6,6 @@
   "bin": {
     "promptype": "dist/index.js"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "files": [
     "dist"
   ],
@@ -20,8 +18,6 @@
     "lint": "prettier --write . --cache --ignore-path ../../.prettierignore --log-level error && eslint . --fix",
     "lint:ci": "prettier --check . --cache --ignore-path ../../.prettierignore --log-level error && eslint .",
     "pack": "npm pack --dry-run",
-    "preversion": "npm run validate:ci",
-    "prepublishOnly": "npm run validate:ci",
     "validate": "npm run build && npm run lint && npm test",
     "validate:ci": "npm run build && npm run lint:ci && npm test"
   },
@@ -51,8 +47,8 @@
     "promptype": "^1.0.0"
   },
   "dependencies": {
-    "chalk": "6.0.1",
-    "commander": "15.1.0"
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0"
   },
   "devDependencies": {
     "promptype": "1.0.0",

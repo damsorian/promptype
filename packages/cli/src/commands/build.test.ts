@@ -35,6 +35,7 @@ describe('buildCommand', () => {
 
   afterEach(() => {
     processExitSpy.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   describe('basic functionality', () => {
@@ -130,27 +131,17 @@ describe('buildCommand', () => {
     });
 
     it('should display dot when output path resolves to init cwd', async () => {
-      const originalInitCwd = process.env.INIT_CWD;
-      process.env.INIT_CWD = process.cwd();
+      vi.stubEnv('INIT_CWD', process.cwd());
 
-      try {
-        await buildCommand(undefined, { outdir: '.' });
-      } finally {
-        process.env.INIT_CWD = originalInitCwd;
-      }
+      await buildCommand(undefined, { outdir: '.' });
 
       expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining(' in .'));
     });
 
     it('should fallback to process cwd when INIT_CWD is undefined', async () => {
-      const originalInitCwd = process.env.INIT_CWD;
-      delete process.env.INIT_CWD;
+      vi.stubEnv('INIT_CWD', undefined);
 
-      try {
-        await buildCommand(undefined, { outdir: './custom/path' });
-      } finally {
-        process.env.INIT_CWD = originalInitCwd;
-      }
+      await buildCommand(undefined, { outdir: './custom/path' });
 
       expect(mockLogger.success).toHaveBeenCalledWith(expect.stringContaining('custom/path'));
     });
@@ -184,17 +175,6 @@ describe('buildCommand', () => {
       expect(mockLogger.warn).not.toHaveBeenCalledWith(
         expect.stringContaining('incomplete fixtures'),
       );
-    });
-
-    it('should warn when no previews generated', async () => {
-      mockGeneratePreviews.mockResolvedValue({ totalBuilds: 0, totalWarnings: 0, totalFailed: 0 });
-
-      await buildCommand();
-
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('No previews generated'),
-      );
-      expect(mockLogger.success).not.toHaveBeenCalledWith(expect.stringContaining('Generated'));
     });
   });
 

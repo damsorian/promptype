@@ -5,20 +5,6 @@
 
 import * as Promptype from './index';
 
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    return JSON.stringify(value);
-  },
-}));
-
 describe('Promptype Index Exports', () => {
   describe('Component Feature', () => {
     it('should export createPromptComponent', () => {
@@ -72,5 +58,29 @@ describe('Promptype Index Exports', () => {
     it('should export formatValidationError', () => {
       expect(typeof Promptype.formatValidationError).toBe('function');
     });
+  });
+
+  it('should export exactly the public API', () => {
+    expect(Object.keys(Promptype).sort()).toEqual([
+      'ANALYSIS_HYPOTHESIS_TEST_PATTERN',
+      'CHAIN_OF_DENSITY_PATTERN',
+      'CHAIN_OF_THOUGHT_PATTERN',
+      'CHAIN_REACT_PATTERN',
+      'COMPOSITION_REACT_PATTERN',
+      'COSTAR_PATTERN',
+      'DRAFT_CRITIQUE_REFINE_PATTERN',
+      'FEW_SHOT_PATTERN',
+      'PREBUILT_CHAIN_PATTERNS',
+      'PREBUILT_PATTERNS',
+      'Promptype',
+      'RACE_PATTERN',
+      'RESEARCH_OUTLINE_WRITE_EDIT_PATTERN',
+      'createChainPattern',
+      'createCompositionPattern',
+      'createPromptChain',
+      'createPromptComponent',
+      'createPromptComposition',
+      'formatValidationError',
+    ]);
   });
 });

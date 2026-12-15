@@ -4,6 +4,7 @@
 
 import { inspect } from 'node:util';
 import chalk from 'chalk';
+import { UserError } from '../user-error/index.js';
 import { stripControlCharacters } from '../strip-control-characters/index.js';
 
 const SEPARATOR = '═══════════════════════════════════════════════════';
@@ -14,6 +15,21 @@ ${SEPARATOR}
   █▀█ █▀█ █▀█ █▀▄▀█ █▀█ ▀█▀ ▀▄▀ █▀█ █▀▀   █▀▀ █   █
   █▀▀ █▀▄ █▄█ █ ▀ █ █▀▀  █   █  █▀▀ ██▄   █▄▄ █▄▄ █
 `;
+
+/**
+ * The stack without its first lines, which repeat the message.
+ */
+function getStackFrames(error: Error): string {
+  const lines = error.stack?.split('\n') ?? [];
+  return lines.filter((line) => /^\s+at /.test(line)).join('\n');
+}
+
+/**
+ * Whether the message is enough to fix the error. Errors of the core package start with its name.
+ */
+function isExplained(error: Error): boolean {
+  return error instanceof UserError || error.message.startsWith('[Promptype]');
+}
 
 /**
  * CLI logger with colored output.
@@ -48,13 +64,6 @@ export const logger = {
   },
 
   /**
-   * Log indented detail message.
-   */
-  detail(message: string): void {
-    console.log(chalk.gray(`  ${message}`));
-  },
-
-  /**
    * Log a blank line.
    */
   blank(): void {
@@ -65,28 +74,28 @@ export const logger = {
    * Log info message.
    */
   info(message: string): void {
-    console.log(message);
+    console.log(stripControlCharacters(message));
   },
 
   /**
    * Log success message (green).
    */
   success(message: string): void {
-    console.log(chalk.green(`✓ ${message}`));
+    console.log(chalk.green(`✓ ${stripControlCharacters(message)}`));
   },
 
   /**
    * Log warning message (yellow).
    */
   warn(message: string): void {
-    console.log(chalk.yellow(`⚠ ${message}`));
+    console.log(chalk.yellow(`⚠ ${stripControlCharacters(message)}`));
   },
 
   /**
    * Log indented warning message (yellow).
    */
   warnDetail(message: string): void {
-    console.log(chalk.yellow(`     ⚠ ${message}`));
+    console.log(chalk.yellow(`     ⚠ ${stripControlCharacters(message)}`));
   },
 
   /**
@@ -96,8 +105,9 @@ export const logger = {
     console.error(chalk.red(`✖ ${stripControlCharacters(message)}`));
     if (error instanceof Error) {
       console.error(chalk.red(stripControlCharacters(error.message)));
-      if (error.stack) {
-        console.error(chalk.gray(stripControlCharacters(error.stack)));
+      const frames = isExplained(error) ? '' : getStackFrames(error);
+      if (frames) {
+        console.error(chalk.gray(stripControlCharacters(frames)));
       }
       return;
     }

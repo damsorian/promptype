@@ -1,6 +1,6 @@
 # Chain Patterns
 
-Chain patterns validate step structure for multi-step workflows.
+Chain patterns validate the steps of a chain when it is created: the required steps must be present, in the pattern's order. Extra steps are allowed.
 
 ## Use a Prebuilt Pattern
 
@@ -13,6 +13,10 @@ const chain = createPromptChain({
   pattern: DRAFT_CRITIQUE_REFINE_PATTERN,
 });
 ```
+
+A step matches by the `id` of its composition: here, the compositions are `draft`, `critique` and `refine`.
+
+Other prebuilt patterns: `CHAIN_REACT_PATTERN`, `CHAIN_OF_DENSITY_PATTERN`, `RESEARCH_OUTLINE_WRITE_EDIT_PATTERN` and `ANALYSIS_HYPOTHESIS_TEST_PATTERN`.
 
 ## Custom Pattern
 

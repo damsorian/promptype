@@ -30,7 +30,8 @@ export interface ChainHistory {
  */
 export interface ChainProgress {
   /**
-   * The current step index (zero-based).
+   * The current step index (zero-based), which is also the number of executed steps.
+   * Equals `total` when the chain is complete.
    */
   current: number;
 
@@ -40,7 +41,7 @@ export interface ChainProgress {
   total: number;
 
   /**
-   * Completion percentage (0-100).
+   * Percentage of executed steps (0-100). The current step does not count until `next()`.
    */
   percentage: number;
 }
@@ -53,6 +54,7 @@ export interface ChainProgress {
 export interface PromptChainConfig {
   /**
    * A unique identifier for the chain.
+   * Must start with a letter and contain only alphanumeric characters, hyphens, or underscores.
    * Required.
    */
   id: string;
@@ -86,7 +88,7 @@ export interface PromptChainConfig {
    *
    * Required.
    */
-  steps: PromptComposition[];
+  steps: readonly PromptComposition[];
 
   /**
    * Optional chain pattern that validates the structure of the steps.
@@ -95,10 +97,10 @@ export interface PromptChainConfig {
    * - Presence of expected composition IDs
    * - Correct execution order
    *
-   * Use prebuilt patterns like DRAFT_CRITIQUE_REFINE, REACT, or create custom patterns.
+   * Use prebuilt patterns like DRAFT_CRITIQUE_REFINE_PATTERN, CHAIN_REACT_PATTERN, or create custom patterns.
    *
    * @example
-   * pattern: DRAFT_CRITIQUE_REFINE
+   * pattern: DRAFT_CRITIQUE_REFINE_PATTERN
    */
   pattern?: ChainPattern;
 }
@@ -110,6 +112,7 @@ export interface PromptChainConfig {
  *
  * PromptChain enforces sequential execution and tracks history, making it ideal
  * for reasoning workflows within agentic frameworks like Langraph, Mastra, or n8n.
+ * A chain holds the state of one run: create one per request or conversation.
  *
  * @example
  * const chain = createPromptChain({
@@ -118,12 +121,12 @@ export interface PromptChainConfig {
  * });
  *
  * // Execute sequentially
- * const draft = chain.current(data);
- * const critique = chain.next({ ...data, draft: draftResponse });
+ * const draft = chain.current({ topic: 'AI Ethics' });
+ * const critique = chain.next({ draft: draftResponse });
  * const final = chain.next({ draft: draftResponse, critique: critiqueResponse });
  *
  * // Inspect state
- * console.log(chain.progress); // { current: 2, total: 3, percentage: 66.66 }
+ * console.log(chain.progress); // { current: 2, total: 3, percentage: 66.66666666666666 }
  * console.log(chain.getHistory());  // Full execution trace
  */
 export interface PromptChain {
@@ -140,7 +143,7 @@ export interface PromptChain {
   /**
    * Ordered array of compositions that form this chain.
    */
-  readonly steps: PromptComposition[];
+  readonly steps: readonly PromptComposition[];
 
   /**
    * Optional chain pattern that validates the structure of the steps.
@@ -162,7 +165,7 @@ export interface PromptChain {
    * @param context - Optional context object shared across all components in the composition.
    *                  Use for cross-component data like locale, theme, or metadata.
    * @returns A UniversalPromptInstance for the current step, or null if chain is complete
-   * @throws {ZodError} When data doesn't match the current composition's schema
+   * @throws {Error} When data doesn't match the current composition's schema (its `cause` is the ZodError)
    *
    * @see {@link next} - Advance to next step and get its prompt
    * @see {@link completed} - Check if chain has finished all steps
@@ -190,8 +193,8 @@ export interface PromptChain {
    * try {
    *   const prompt = chain.current({ topic: 123 }); // Wrong type
    * } catch (error) {
-   *   if (error instanceof z.ZodError) {
-   *     console.error('Invalid input:', error.issues);
+   *   if (error instanceof Error && error.cause instanceof z.ZodError) {
+   *     console.error('Invalid input:', error.cause.issues);
    *   }
    * }
    */
@@ -205,12 +208,16 @@ export interface PromptChain {
    * - Advances the internal index by 1
    * - Returns the prompt for the new current step
    *
+   * On the last step there is no next prompt: the call records the step, completes the
+   * chain, returns null and ignores `data`.
+   *
    * @param data - Input data matching the next step's composition schema.
    *               Must satisfy the Zod schema of the next composition.
    * @param context - Optional context object shared across all components in the composition.
    *                  Use for cross-component data like locale, theme, or metadata.
    * @returns A UniversalPromptInstance for the next step, or null if chain is complete
-   * @throws {ZodError} When data doesn't match the next composition's schema
+   * @throws {Error} When data doesn't match the next composition's schema (its `cause` is the ZodError).
+   *   The chain does not advance, so you can call it again with valid data
    *
    * @see {@link current} - Get current step's prompt without advancing
    * @see {@link completed} - Check if chain has finished all steps
@@ -268,11 +275,10 @@ export interface PromptChain {
    *
    * for (const data of datasets) {
    *   chain.reset();
-   *   let prompt = chain.current(data);
-   *   while (prompt !== null) {
-   *     const result = await llm.invoke(prompt.asString());
-   *     prompt = chain.next({ ...data, result });
-   *   }
+   *   const draftPrompt = chain.current(data);
+   *   const draft = await llm.invoke(draftPrompt.asString());
+   *   const critiquePrompt = chain.next({ draft });
+   *   // ...
    * }
    */
   reset(): void;
@@ -362,10 +368,12 @@ export interface PromptChain {
    *
    * @example
    * // Execute all remaining steps
-   * while (!chain.completed) {
-   *   const prompt = chain.current(data);
-   *   const result = await llm.invoke(prompt.asString());
-   *   chain.next({ ...data, result });
+   * // Responses by step id. Works when the fields of each step are named after earlier steps
+   * const data: Record<string, string> = { topic: 'AI' };
+   * let prompt = chain.current(data);
+   * while (prompt) {
+   *   data[prompt.metadata.id] = await llm.invoke(prompt.asString());
+   *   prompt = chain.next(data);
    * }
    */
   readonly completed: boolean;
@@ -387,7 +395,7 @@ export interface PromptChain {
    * @example
    * // Display progress
    * const { percentage, current, total } = chain.progress;
-   * console.log(`Progress: ${percentage.toFixed(1)}% (${current + 1}/${total})`);
+   * console.log(`Progress: ${percentage.toFixed(1)}% (${current}/${total} steps done)`);
    *
    * @example
    * // Progress bar implementation
@@ -402,7 +410,7 @@ export interface PromptChain {
   /**
    * Gets the full execution history of executed steps.
    *
-   * Returns a shallow copy to prevent external mutations.
+   * Returns a copy, so changing it does not affect the chain.
    * Only steps executed via {@link next} are recorded - {@link current}
    * does not add to history since it doesn't advance state.
    *

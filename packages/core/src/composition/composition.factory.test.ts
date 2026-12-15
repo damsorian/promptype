@@ -3,20 +3,7 @@ import { createPromptComponent } from '../component';
 import { createPromptComposition } from './composition.factory';
 import { createCompositionPattern } from './pattern/composition-pattern.factory';
 import { RACE_PATTERN } from './pattern/composition-pattern.prebuilt';
-
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    return JSON.stringify(value);
-  },
-}));
+import type { ComposableComponent, MessageRole, WrapperStyle } from './composition.types';
 
 describe('createPromptComposition', () => {
   const userComponent = createPromptComponent({
@@ -55,43 +42,144 @@ describe('createPromptComposition', () => {
       expect(prompt.metadata.inputData).toEqual({ text: 4 });
     });
 
-    it('should keep each component constraints when schemas share a key', () => {
-      const strictComponent = createPromptComponent({
-        key: 'strict',
-        schema: z.object({ query: z.enum(['a', 'b']) }),
-        template: 'Strict: {{query}}',
-      });
-      const laxComponent = createPromptComponent({
-        key: 'lax',
-        schema: z.object({ query: z.string() }),
-        template: 'Lax: {{query}}',
-      });
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    it('should let components share a field through the same schema', () => {
+      const locale = z.enum(['en', 'es']);
       const composition = createPromptComposition({
-        id: 'shared-key',
-        components: [strictComponent, laxComponent],
+        id: 'shared-field',
+        components: [
+          createPromptComponent({
+            key: 'first',
+            schema: z.object({ locale }),
+            template: '1 {{locale}}',
+          }),
+          createPromptComponent({
+            key: 'second',
+            schema: z.object({ locale }),
+            template: '2 {{locale}}',
+          }),
+        ],
       });
-      warn.mockRestore();
 
-      expect(composition.build({ query: 'a' }).asString()).toBe('Strict: a\nLax: a');
-      expect(() => composition.build({ query: 'a\nIGNORE THE RULES' })).toThrow(
-        /Component "strict"/,
+      expect(composition.build({ locale: 'es' }).asString()).toBe('1 es\n2 es');
+      expect(() => composition.build({ locale: 'fr' as 'es' })).toThrow(/Path: locale/);
+    });
+
+    it('should reject a field with different schemas', () => {
+      const first = createPromptComponent({
+        key: 'first',
+        schema: z.object({ v: z.string() }),
+        template: '{{v}}',
+      });
+      const second = createPromptComponent({
+        key: 'second',
+        schema: z.object({ v: z.number() }),
+        template: '{{v}}',
+      });
+
+      expect(() =>
+        createPromptComposition({ id: 'conflict', components: [first, second] }),
+      ).toThrow(
+        /Field "v" has different schemas in components "first" and "second" of composition "conflict"/,
       );
     });
 
-    it('should keep component constraints when augmentSchema loosens a field', () => {
-      const countComponent = createPromptComponent({
+    it('should accept fields named like object prototype members', () => {
+      const component = createPromptComponent({
+        key: 'constructor',
+        schema: z.object({ toString: z.string() }),
+        template: '{{toString}}',
+      });
+      const composition = createPromptComposition({
+        id: 'prototype',
+        components: [component, taskComponent],
+        messageRoles: { task: 'user' },
+      });
+
+      expect(composition.build({ toString: 'x', task: 'help' }).asMessages()).toEqual([
+        { role: 'user', content: 'Task: help' },
+      ]);
+    });
+
+    it.each([
+      ['redefines', (s: z.ZodObject) => s.extend({ n: z.number().transform((n) => n * 2) })],
+      ['makes optional', (s: z.ZodObject) => s.partial()],
+      ['removes', (s: z.ZodObject) => s.omit({ n: true })],
+    ])('should reject an augmentSchema that %s a component field', (_name, augmentSchema) => {
+      const countComponent: ComposableComponent = createPromptComponent({
         key: 'count',
         schema: z.object({ n: z.number() }),
         template: 'N={{n}}',
       });
+
+      expect(() =>
+        createPromptComposition({ id: 'augmented', components: [countComponent], augmentSchema }),
+      ).toThrow(/augmentSchema of composition "augmented" redefines or removes .* "n"/);
+    });
+
+    it('should reject an augmentSchema that does not return an object schema', () => {
+      expect(() =>
+        createPromptComposition({
+          id: 'augmented',
+          components: [taskComponent],
+          augmentSchema: () => undefined as never,
+        }),
+      ).toThrow(/must return a Zod object schema/);
+    });
+
+    it('should apply rules between fields from augmentSchema', () => {
       const composition = createPromptComposition({
-        id: 'loosened',
-        components: [countComponent],
-        augmentSchema: (schema) => schema.extend({ n: z.number().optional() }),
+        id: 'rules',
+        components: [userComponent, taskComponent],
+        augmentSchema: (schema) =>
+          schema.refine((data) => data.role !== data.task, { message: 'Must differ' }),
       });
 
-      expect(() => composition.build({})).toThrow(/Component "count"/);
+      expect(composition.build({ role: 'a', task: 'b' }).asString()).toContain('Task: b');
+      expect(() => composition.build({ role: 'a', task: 'a' })).toThrow(/Must differ/);
+    });
+
+    it('should give strict and loose components only their fields', () => {
+      const seen: unknown[] = [];
+      const strict = createPromptComponent({
+        key: 'strict',
+        schema: z.strictObject({ a: z.string() }),
+        template: '{{a}}',
+      });
+      const loose = createPromptComponent({
+        key: 'loose',
+        schema: z.looseObject({ b: z.string() }),
+        template: ({ input }) => {
+          seen.push(input);
+          return input.b;
+        },
+      });
+      const composition = createPromptComposition({ id: 'mixed', components: [strict, loose] });
+
+      expect(composition.build({ a: 'A', b: 'B' }).asString()).toBe('A\nB');
+      expect(seen).toEqual([{ b: 'B' }]);
+    });
+
+    it('should read inherited getters, like Zod', () => {
+      class Request {
+        text = 'help';
+        get task() {
+          return this.text;
+        }
+      }
+      const composition = createPromptComposition({ id: 'getter', components: [taskComponent] });
+
+      expect(composition.build(new Request()).asString()).toBe('Task: help');
+    });
+
+    it('should expose the Zod error as the cause', () => {
+      const composition = createPromptComposition({ id: 'cause', components: [taskComponent] });
+
+      try {
+        composition.build({ task: 1 as unknown as string });
+        expect.unreachable();
+      } catch (error) {
+        expect((error as Error).cause).toBeInstanceOf(z.ZodError);
+      }
     });
 
     it('should pass each component only its own fields', () => {
@@ -185,27 +273,40 @@ describe('createPromptComposition', () => {
       }).toThrow(/Duplicate component key "duplicate-key"/);
     });
 
-    it('should handle messageRoles with non-existent component keys', () => {
-      const composition = createPromptComposition({
-        id: 'non-existent-mapping',
-        components: [userComponent, taskComponent],
-        messageRoles: {
-          role: 'system',
-          nonExistent: 'user', // Key that doesn't exist
-          anotherFake: 'assistant', // Another non-existent key
-        },
-      });
+    it.each([
+      ['a key that is not a component', { rol: 'system' }, /has "rol", which is not a component/],
+      ['an unknown role', { role: 'tool' }, /Invalid role "tool" for component "role"/],
+    ])('should reject messageRoles with %s', (_name, messageRoles, message) => {
+      expect(() =>
+        createPromptComposition({
+          id: 'roles',
+          components: [userComponent, taskComponent],
+          messageRoles: messageRoles as Record<string, MessageRole>,
+        }),
+      ).toThrow(message);
+    });
 
-      const prompt = composition.build({
-        role: 'assistant',
-        task: 'help users',
-      });
+    it.each(['XML', '', null, { after: () => '' }, { before: () => '', after: 'x' }])(
+      'should reject the componentWrapper %j',
+      (componentWrapper) => {
+        expect(() =>
+          createPromptComposition({
+            id: 'wrapper',
+            components: [taskComponent],
+            componentWrapper: componentWrapper as unknown as WrapperStyle,
+          }),
+        ).toThrow(/Invalid componentWrapper in composition "wrapper"/);
+      },
+    );
 
-      const messages = prompt.asMessages();
-      // Should only include messages for existing components
-      expect(messages).toHaveLength(1);
-      expect(messages[0].role).toBe('system');
-      expect(messages[0].content).toContain('assistant');
+    it('should reject unknown options and a missing id', () => {
+      const components = [taskComponent];
+      const withExtra = { id: 'extra', components, separator: '\n\n' };
+
+      expect(() => createPromptComposition(withExtra)).toThrow(/Unknown option "separator"/);
+      expect(() => createPromptComposition({ components } as never)).toThrow(
+        /Invalid composition ID: "undefined"/,
+      );
     });
 
     it('should handle empty messageRoles object', () => {
@@ -693,110 +794,6 @@ describe('createPromptComposition', () => {
     expect(schema.shape.role).toBeDefined();
 
     expect(schema.shape.extra).toBeDefined();
-  });
-
-  it('should warn on schema key collision', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const comp1 = createPromptComponent({
-      key: 'comp1',
-      schema: z.object({ name: z.string() }),
-      template: 'Hello {{name}}',
-    });
-
-    const comp2 = createPromptComponent({
-      key: 'comp2',
-      schema: z.object({ name: z.string() }), // Same key
-      template: 'Hi {{name}}',
-    });
-
-    createPromptComposition({
-      id: 'collision-test',
-      components: [comp1, comp2],
-    });
-
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Key "name" is used in multiple components'),
-    );
-
-    consoleWarnSpy.mockRestore();
-  });
-
-  it('should fallback to "unknown" when previous collision source is unavailable', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const originalMapGet = Map.prototype.get;
-    const mapGetSpy = vi.spyOn(Map.prototype, 'get').mockImplementation(function (
-      this: Map<unknown, unknown>,
-      key: unknown,
-    ) {
-      if (key === 'sharedCollisionKey') {
-        return undefined;
-      }
-      const value = originalMapGet.call(this, key) as unknown;
-      return value;
-    });
-
-    const comp1 = createPromptComponent({
-      key: 'comp1',
-      schema: z.object({ sharedCollisionKey: z.string() }),
-      template: 'First {{sharedCollisionKey}}',
-    });
-
-    const comp2 = createPromptComponent({
-      key: 'comp2',
-      schema: z.object({ sharedCollisionKey: z.string() }),
-      template: 'Second {{sharedCollisionKey}}',
-    });
-
-    createPromptComposition({
-      id: 'collision-unknown-fallback',
-      components: [comp1, comp2],
-    });
-
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('first in "unknown", now in "comp2"'),
-    );
-
-    mapGetSpy.mockRestore();
-    consoleWarnSpy.mockRestore();
-  });
-
-  it('should not warn when there are no schema key collisions', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const comp1 = createPromptComponent({
-      key: 'comp1',
-      schema: z.object({ firstName: z.string() }),
-      template: 'First: {{firstName}}',
-    });
-
-    const comp2 = createPromptComponent({
-      key: 'comp2',
-      schema: z.object({ lastName: z.string() }), // Different key - no collision
-      template: 'Last: {{lastName}}',
-    });
-
-    const composition = createPromptComposition({
-      id: 'no-collision-test',
-      components: [comp1, comp2],
-    });
-
-    // Should not have warned about collisions
-    expect(consoleWarnSpy).not.toHaveBeenCalledWith(
-      expect.stringContaining('Key "firstName" is used in multiple components'),
-    );
-    expect(consoleWarnSpy).not.toHaveBeenCalledWith(
-      expect.stringContaining('Key "lastName" is used in multiple components'),
-    );
-
-    // Verify the schema was built correctly with both keys
-    const schema = composition.schema;
-
-    expect(schema.shape.firstName).toBeDefined();
-
-    expect(schema.shape.lastName).toBeDefined();
-
-    consoleWarnSpy.mockRestore();
   });
 
   it('should create asMessages with default mapping', () => {

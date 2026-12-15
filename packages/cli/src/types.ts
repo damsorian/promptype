@@ -51,7 +51,8 @@ export interface BuildStats {
   totalWarnings: number;
 
   /**
-   * Total number of complete fixtures that failed to build, plus files that could not be written.
+   * Total number of previews that failed: a complete fixture that did not build, a fixture
+   * with an invalid value, or a file that could not be written.
    */
   totalFailed: number;
 }
@@ -84,6 +85,16 @@ export interface FixtureAnalysis {
    * Fields that are missing from the fixture.
    */
   missing: string[];
+
+  /**
+   * Fields whose value in the fixture does not match the schema.
+   */
+  invalid: string[];
+
+  /**
+   * Fixture keys that are not in the schema.
+   */
+  unknown: string[];
 
   /**
    * All required fields in the schema.

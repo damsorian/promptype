@@ -159,12 +159,12 @@ export const FEW_SHOT_PATTERN = createCompositionPattern({
  *
  * @example
  * ```typescript
- * import { createPromptComposition, REACT_PATTERN } from 'promptype';
+ * import { createPromptComposition, COMPOSITION_REACT_PATTERN } from 'promptype';
  *
  * const composition = createPromptComposition({
  *   id: 'research-agent',
  *   components: [thoughtComp, actionComp, observationComp],
- *   pattern: REACT_PATTERN
+ *   pattern: COMPOSITION_REACT_PATTERN
  * });
  * ```
  */
@@ -204,13 +204,13 @@ export const REACT_PATTERN = createCompositionPattern({
  * const allPatternNames = Object.keys(PREBUILT_PATTERNS);
  * ```
  */
-export const PREBUILT_PATTERNS = {
+export const PREBUILT_PATTERNS = Object.freeze({
   RACE: RACE_PATTERN,
   COSTAR: COSTAR_PATTERN,
   CHAIN_OF_THOUGHT: CHAIN_OF_THOUGHT_PATTERN,
   FEW_SHOT: FEW_SHOT_PATTERN,
   REACT: REACT_PATTERN,
-} as const;
+});
 
 /**
  * Type helper for prebuilt pattern names.

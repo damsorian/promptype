@@ -1,4 +1,21 @@
-import { ChainPattern, ChainPatternConfig } from './chain-pattern.types.js';
+import { assertKnownOptions } from '../../utils/errors/index.js';
+import { ChainPattern, ChainPatternConfig, ChainPatternStep } from './chain-pattern.types.js';
+
+/**
+ * Options accepted by {@link createChainPattern} and by each of its steps.
+ * `satisfies` keeps these lists in sync with the pattern types.
+ * @internal
+ */
+const CHAIN_PATTERN_OPTIONS = {
+  id: true,
+  description: true,
+  steps: true,
+} as const satisfies Record<keyof ChainPatternConfig, true>;
+
+const CHAIN_PATTERN_STEP_OPTIONS = {
+  id: true,
+  description: true,
+} as const satisfies Record<keyof ChainPatternStep, true>;
 
 /**
  * Creates a ChainPattern object.
@@ -11,10 +28,11 @@ import { ChainPattern, ChainPatternConfig } from './chain-pattern.types.js';
  * Like composition patterns, chain patterns check structure only, never content.
  *
  * @param config - The chain pattern configuration
- * @returns A ChainPattern instance
+ * @returns A frozen ChainPattern instance
  * @throws {Error} If pattern ID is invalid (must start with letter, contain only alphanumeric/-/_)
  * @throws {Error} If steps array is empty
  * @throws {Error} If steps contain duplicate IDs
+ * @throws {Error} If the pattern or one of its steps has an unknown option
  *
  * @example
  * const pattern = createChainPattern({
@@ -56,6 +74,8 @@ export function createChainPattern(config: ChainPatternConfig): ChainPattern {
     );
   }
 
+  assertKnownOptions(config, CHAIN_PATTERN_OPTIONS, `chain pattern "${trimmedId}"`);
+
   // Validate steps array is not empty
   if (steps.length === 0) {
     throw new Error(`[Promptype] Chain pattern "${id}" must have at least one step.`);
@@ -84,10 +104,13 @@ export function createChainPattern(config: ChainPatternConfig): ChainPattern {
     // Normalize Unicode to NFC (composed form)
     const normalizedId = trimmedStepId.normalize('NFC');
 
-    return {
-      ...step,
-      id: normalizedId,
-    };
+    assertKnownOptions(
+      step,
+      CHAIN_PATTERN_STEP_OPTIONS,
+      `step "${normalizedId}" of chain pattern "${trimmedId}"`,
+    );
+
+    return Object.freeze({ ...step, id: normalizedId });
   });
 
   // Validate step IDs are unique (case-sensitive, after normalization)
@@ -101,12 +124,10 @@ export function createChainPattern(config: ChainPatternConfig): ChainPattern {
     );
   }
 
-  // Create immutable copy of steps to prevent external mutations
-  const stepsCopy = normalizedSteps.map((step) => ({ ...step }));
-
-  return {
+  // Frozen: prebuilt patterns are shared by every chain of the process
+  return Object.freeze({
     id: trimmedId,
     description,
-    steps: stepsCopy,
-  };
+    steps: Object.freeze(normalizedSteps),
+  });
 }

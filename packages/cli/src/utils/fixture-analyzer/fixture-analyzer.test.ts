@@ -371,4 +371,31 @@ describe('analyzeFixtureStatus', () => {
       expect(result.missing).toEqual([]);
     });
   });
+
+  describe('field checks', () => {
+    it('should treat z.any() and z.unknown() as required, like the schema', () => {
+      const schema = z.object({ a: z.any(), b: z.unknown(), c: z.any().optional() });
+
+      const result = analyzeFixtureStatus(schema, {});
+
+      expect(result.missing).toEqual(['a', 'b']);
+      expect(result.optionalFields).toEqual(['c']);
+    });
+
+    it('should treat a value that makes the schema throw as invalid', () => {
+      const schema = z.object({ url: z.string().refine((url) => new URL(url).port === '') });
+
+      expect(analyzeFixtureStatus(schema, { url: 'not a url' }).invalid).toEqual(['url']);
+    });
+
+    it('should list invalid values and fields that are not in the schema', () => {
+      const schema = z.object({ age: z.number(), note: z.string().optional(), task: z.string() });
+
+      const result = analyzeFixtureStatus(schema, { age: 'ten', note: 1, tsk: 'x' });
+
+      expect(result.invalid).toEqual(['age', 'note']);
+      expect(result.unknown).toEqual(['tsk']);
+      expect(result.missing).toEqual(['task']);
+    });
+  });
 });

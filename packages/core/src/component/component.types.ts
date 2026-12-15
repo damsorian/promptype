@@ -48,13 +48,14 @@ export interface TemplateFunctionParams<TSchema extends ZodRawShape> {
   /**
    * TOON-optimized strings for array/object fields (when optimizer enabled).
    * Keys match input field names that were optimized.
-   * Empty object if optimizer is not configured or no fields were optimized.
+   * A field is undefined when it was not optimized: the optimizer is not configured, or the
+   * value has nothing to optimize (an empty array, for example). Fall back to `input`.
    *
    * @example
    * // Input: { users: [{ id: 1, name: 'Alice' }] }
    * // Optimized: { users: '[1]{id,name}:\n  1,Alice' }
    */
-  optimized: Record<string, string>;
+  optimized: { readonly [K in keyof TSchema]?: string };
 
   /**
    * Optional context object propagated from composition.
@@ -93,7 +94,7 @@ export type TemplateFunction<TSchema extends ZodRawShape> = (
 export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape> {
   /**
    * A unique semantic key for the component (e.g., 'role', 'task', 'rules').
-   * This key is used for component identification and strategy validation.
+   * This key is used for component identification and pattern validation.
    * @required
    */
   key: string;
@@ -166,7 +167,7 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * - A/B testing different optimizer configurations
    * - Using a standalone component without composition (rare)
    *
-   * @param data - Input data matching the component's schema
+   * @param data - Input data matching the component's schema. Fields with a default are optional.
    * @param context - Optional context for cross-component data sharing
    * @returns Object with rendered content and metadata (optimization stats if optimizer configured)
    * @throws Error with formatted validation message if data is invalid
@@ -191,7 +192,7 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * const prompt = composition.build(data);
    */
   render(
-    data: z.infer<ZodObject<TSchema>>,
+    data: z.input<ZodObject<TSchema>>,
     context?: Record<string, unknown>,
   ): ComponentRenderResult;
 }

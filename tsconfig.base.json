@@ -11,10 +11,7 @@
 
     /* File Emission */
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
     "removeComments": false,
-    "importHelpers": true,
 
     /* Strict Type-Checking */
     "strict": true,

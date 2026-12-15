@@ -10,8 +10,10 @@ Before you start:
 ## Installation
 
 ```bash
-npm install promptype
+npm install promptype zod
 ```
+
+Requires Node.js 22.12+, TypeScript 5.4+ and Zod 4.6.6+.
 
 ## Quick Usage
 

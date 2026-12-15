@@ -33,7 +33,7 @@ Don't merge other pull requests into `main` while a release is in progress: the 
 **1. Release pull request**
 
 ```bash
-git checkout main && git pull
+git checkout main && git pull --ff-only
 git checkout -b release/<version>   # for example release/2.0.0
 npm run version-packages            # bumps versions, writes CHANGELOGs, refreshes package-lock.json
 git add .changeset package-lock.json packages/*/package.json packages/*/CHANGELOG.md
@@ -47,8 +47,10 @@ Review the diff, then squash merge after CI passes.
 **2. Publish and tag**
 
 ```bash
-git checkout main && git pull
+git checkout main && git pull --ff-only
 git status                          # must be clean
+git diff origin/main                # must be empty
+npm run build && npm run pack       # check the files of each package
 npm whoami                          # npm login if needed
 npm run release                     # prompts for the one-time password when it publishes
 git push origin promptype@2.0.0 promptype-cli@2.0.0
@@ -56,7 +58,7 @@ git push origin promptype@2.0.0 promptype-cli@2.0.0
 
 Push only the new tags, not `--tags`, so stray local tags stay private. Don't pass `--otp` to `npm run release`: `validate:ci` runs first and the code would expire before publishing.
 
-`npm run release` runs `validate:ci` before `changeset publish`. It must run it explicitly: `.npmrc` sets `ignore-scripts=true`, which also skips each package's `prepublishOnly`. `changeset publish` publishes core before the CLI and creates one tag per published package (`promptype@2.0.0`). Releases up to 1.0.0 used `v1.0.0` tags; this format starts with the next release.
+`npm run release` runs `validate:ci` before `changeset publish`. Always publish with it: `npm publish` and `changeset publish` alone skip every check, because `.npmrc` sets `ignore-scripts=true`. `changeset publish` publishes core before the CLI and creates one tag per published package (`promptype@2.0.0`). Releases up to 1.0.0 used `v1.0.0` tags; this format starts with the next release.
 
 **3. GitHub release**
 
@@ -78,5 +80,6 @@ git tag --list
 ## Troubleshooting
 
 - **Wrong version published:** `npm deprecate promptype@2.0.0 "Use 2.0.1 instead"`, then release a fix. Published versions cannot be reused.
+- **Only one package was published:** fix the cause and run `npm run release` again. `changeset publish` skips the versions that are already on npm. Then check that both tags exist before pushing them.
 - **Abort before merging the release pull request:** close it and delete its branch; nothing changed on `main` or npm.
 - **Abort after merging, before publishing:** nothing reached npm, but `main` has the new versions. Revert the release commit with a pull request, or publish when ready.

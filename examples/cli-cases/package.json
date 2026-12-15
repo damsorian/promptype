@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "typecheck": "tsc",
     "build": "tsx ../../packages/cli/src/index.ts build --config ./cases/04-mixed/promptype.config.ts --outdir .promptype/builds/04-mixed",
     "case:complete": "tsx ../../packages/cli/src/index.ts build --config ./cases/01-complete/promptype.config.ts --outdir .promptype/builds/01-complete",
     "case:partial": "tsx ../../packages/cli/src/index.ts build --config ./cases/02-partial/promptype.config.ts --outdir .promptype/builds/02-partial",
@@ -14,7 +15,8 @@
     "case:no-results:composition": "tsx ../../packages/cli/src/index.ts build composition-not-found --config ./cases/06-no-results-composition/promptype.config.ts --outdir .promptype/builds/06-no-results-composition",
     "case:no-results:fixture": "tsx ../../packages/cli/src/index.ts build --fixture fixture-not-found --config ./cases/07-no-results-fixture/promptype.config.ts --outdir .promptype/builds/07-no-results-fixture",
     "case:config-error": "tsx ../../packages/cli/src/index.ts build --config ./cases/08-invalid-config/promptype.config.ts --outdir .promptype/builds/08-invalid-config",
-    "cases:all": "npm run case:complete && npm run case:partial && npm run case:placeholder && npm run case:mixed && npm run case:fallback"
+    "cases:all": "npm run case:complete && npm run case:partial && npm run case:placeholder && npm run case:mixed && npm run case:fallback",
+    "cases:errors": "! npm run case:no-results:composition && ! npm run case:no-results:fixture && ! npm run case:config-error"
   },
   "dependencies": {
     "promptype": "*",

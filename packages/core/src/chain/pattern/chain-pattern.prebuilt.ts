@@ -28,11 +28,11 @@ export const DRAFT_CRITIQUE_REFINE_PATTERN = createChainPattern({
  * Thought → Action → Observation loop for agent workflows.
  *
  * @example
- * import { createPromptChain, REACT_PATTERN } from 'promptype';
+ * import { createPromptChain, CHAIN_REACT_PATTERN } from 'promptype';
  *
  * const agentChain = createPromptChain({
  *   id: 'agent-workflow',
- *   pattern: REACT_PATTERN,
+ *   pattern: CHAIN_REACT_PATTERN,
  *   steps: [thoughtComposition, actionComposition, observationComposition],
  * });
  */
@@ -131,13 +131,13 @@ export const ANALYSIS_HYPOTHESIS_TEST_PATTERN = createChainPattern({
  * @property RESEARCH_OUTLINE_WRITE_EDIT - Complete content creation pipeline
  * @property ANALYSIS_HYPOTHESIS_TEST - Scientific method for problem-solving
  */
-export const PREBUILT_CHAIN_PATTERNS = {
+export const PREBUILT_CHAIN_PATTERNS = Object.freeze({
   DRAFT_CRITIQUE_REFINE: DRAFT_CRITIQUE_REFINE_PATTERN,
   REACT: REACT_PATTERN,
   CHAIN_OF_DENSITY: CHAIN_OF_DENSITY_PATTERN,
   RESEARCH_OUTLINE_WRITE_EDIT: RESEARCH_OUTLINE_WRITE_EDIT_PATTERN,
   ANALYSIS_HYPOTHESIS_TEST: ANALYSIS_HYPOTHESIS_TEST_PATTERN,
-} as const;
+});
 
 /**
  * Type helper for accessing prebuilt chain pattern names.

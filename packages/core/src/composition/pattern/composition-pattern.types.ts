@@ -14,12 +14,12 @@ export interface CompositionPatternComponent {
    * The semantic key that must be present in the composition's structure.
    * This should match the component's purpose (e.g., 'role', 'action', 'context').
    */
-  key: string;
+  readonly key: string;
 
   /**
-   * An optional description of what this component represents. Useful for documentation and error messages.
+   * An optional description of what this component represents. Useful for documentation.
    */
-  description?: string;
+  readonly description?: string;
 }
 
 /**
@@ -41,12 +41,12 @@ export interface CompositionPattern {
    * Unique identifier for the pattern.
    * @example 'race' | 'costar' | 'chain-of-thought'
    */
-  id: string;
+  readonly id: string;
 
   /**
    * An optional description of the pattern and its intended use case.
    */
-  description?: string;
+  readonly description?: string;
 
   /**
    * An ordered array of semantic components required by this pattern.

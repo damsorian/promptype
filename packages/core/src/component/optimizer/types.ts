@@ -12,8 +12,12 @@ export interface OptimizerConfig {
    * - `true`: Uses TOON defaults (comma delimiter, 2-space indent)
    * - `EncodeOptions`: Custom TOON configuration (`delimiter`, `indentSize`, `replacer`)
    *
-   * @throws {TypeError} If EncodeOptions contains invalid configuration values
-   * @throws {RangeError} If indentSize is negative or delimiter is empty string
+   * Invalid options throw when the component is created.
+   *
+   * Values are converted to JSON first, so both formats show the same data. A value stays
+   * out of `optimized` when it has nothing to optimize (primitives, arrays of primitives,
+   * empty arrays and objects) or is nested more than 20 levels deep, because the
+   * indentation of TOON grows with the depth.
    *
    * @see https://github.com/toon-format/toon
    * @see {@link EncodeOptions} TOON configuration options
@@ -51,30 +55,18 @@ export interface OptimizationMetadata {
 /**
  * Result of optimization process
  *
- * @template T - Type of the input object being optimized
- *
  * @example
- * // Optimization with TOON encoding
- * const input = { users: [{ id: 1, name: "Alice" }] };
- * const result: OptimizationResult<typeof input> = {
- *   original: input,
+ * // Input: { users: [{ id: 1, name: "Alice" }] }
+ * const result: OptimizationResult = {
  *   optimized: { users: "[1]{id,name}:\n  1,Alice" },
  *   metadata: { keysOptimized: ['users'] }
  * }
  */
-export interface OptimizationResult<T extends Record<string, unknown>> {
+export interface OptimizationResult {
   /**
-   * Original input (unchanged)
-   * Preserved for reference or fallback
+   * TOON-encoded strings, only for the input keys that were optimized
    */
-  original: T;
-
-  /**
-   * TOON-encoded strings for optimized keys
-   * Keys are a subset of keys in `original`
-   * Only contains keys where optimization provides benefit
-   */
-  optimized: Partial<Record<keyof T, string>>;
+  optimized: Readonly<Record<string, string | undefined>>;
 
   /**
    * Optimization metadata

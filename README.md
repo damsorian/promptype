@@ -4,7 +4,7 @@
 [![CI](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/mindtone-ai/promptype/blob/main/LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.4%2B-blue.svg)](https://www.typescriptlang.org/)
 
 > **The prompt engineering framework for developers.**
 > Build type-safe, composable, and reusable prompts with full TypeScript support.
@@ -42,8 +42,10 @@ Promptype is a monorepo with two packages:
 The main framework for building type-safe, reusable prompts.
 
 ```bash
-npm install promptype
+npm install promptype zod
 ```
+
+Requires Node.js 22.12+, TypeScript 5.4+ and Zod 4.6.6+.
 
 **Use in production:** Components, Compositions, Patterns, Chains, Registry.
 
@@ -105,7 +107,7 @@ const messages = prompt.asMessages(); // For chat models
 await openai.chat.completions.create({ model: 'gpt-4', messages });
 ```
 
-How it works: The composition automatically merges schemas from all components. Each field in your input object is validated against its component's schema and passed to the corresponding template.
+How it works: The composition automatically merges schemas from all components. Components can share a field through the same schema constant. Each field in your input object is validated against its component's schema and passed to the corresponding template.
 
 ---
 
@@ -191,7 +193,7 @@ const messages = prompt.asMessages();
 **Features:**
 
 - ✅ Schema inference from components
-- ✅ Schema augmentation (extend inferred types)
+- ✅ Schema augmentation (extra fields and rules between fields)
 - ✅ Context propagation
 - ✅ Multiple output formats (string, messages)
 - ✅ Component wrappers (XML, Markdown, Brackets)
@@ -249,19 +251,20 @@ const analysisPattern = createCompositionPattern({
 ```typescript
 import { createPromptChain } from 'promptype';
 
-// Create a chain for iterative workflows
+// A chain holds the state of one run: create one per request or conversation
 const chain = createPromptChain({
   id: 'draft-critique-refine',
   description: 'Iterative content refinement',
   steps: [draftComposition, critiqueComposition, refineComposition],
 });
 
-// Execute sequentially with state tracking
+// Execute sequentially: next() takes the input of the step it moves to.
+// Both methods return null when there is no step left
 const draft = chain.current({ topic: 'AI Ethics' });
-const draftResponse = await llm.invoke(draft.asString());
+const draftResponse = await llm.invoke(draft!.asString());
 
 const critique = chain.next({ draft: draftResponse });
-const critiqueResponse = await llm.invoke(critique.asString());
+const critiqueResponse = await llm.invoke(critique!.asString());
 
 const final = chain.next({
   draft: draftResponse,
@@ -514,7 +517,7 @@ try {
   component.render({ time: 'morning' }); // name is missing
 } catch (error) {
   console.error(error.message);
-  // [Promptype] Validation failed for "Component "greeting" (Personalized greeting)"
+  // [Promptype] Validation failed for Component "greeting" (Personalized greeting)
   //
   //   Issue 1:
   //     Path: name

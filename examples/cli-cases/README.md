@@ -43,13 +43,13 @@ npm run case:no-results:fixture -w promptype-example-cli-cases
 npm run case:config-error -w promptype-example-cli-cases
 ```
 
-These commands are expected to exit with code `1`.
+These commands are expected to exit with code `1`. `npm run cases:errors -w promptype-example-cli-cases` runs the three and checks it.
 
 ## Scenario Matrix
 
 - `01-complete`: complete fixture only (no warnings in summary)
 - `02-partial`: partial fixture warning
-- `03-placeholder`: auto-generated placeholder warning (`no inputs provided`)
+- `03-placeholder`: auto-generated placeholder warning (`no required inputs provided`)
 - `04-mixed`: complete + partial + placeholder in one run
 - `05-fallback`: placeholder fixture that triggers fallback preview warning
 - `06-no-results-composition`: unknown composition (fatal error path)

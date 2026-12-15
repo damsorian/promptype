@@ -47,18 +47,31 @@ describe('composition build input types', () => {
     expectTypeOf(composition.build).toBeCallableWith({ role: 1, task: 'review' });
   });
 
-  it('should let a later component replace a repeated key, like the runtime merge', () => {
-    const numericRole = createPromptComponent({
-      key: 'level',
-      schema: z.object({ role: z.number() }),
-      template: 'Level {{role}}',
-    });
+  it('should type a field shared by two components once', () => {
+    const role = z.string();
     const composition = createPromptComposition({
-      id: 'collision',
-      components: [roleComponent, numericRole],
+      id: 'shared',
+      components: [
+        createPromptComponent({ key: 'a', schema: z.object({ role }), template: '{{role}}' }),
+        createPromptComponent({ key: 'b', schema: z.object({ role }), template: '{{role}}' }),
+      ],
     });
 
-    expectTypeOf(composition.build).parameter(0).toEqualTypeOf<{ role: number }>();
+    expectTypeOf(composition.build).parameter(0).toEqualTypeOf<{ role: string }>();
+  });
+
+  it('should type render() with the input of the schema', () => {
+    const component = createPromptComponent({
+      key: 'note',
+      schema: z.object({
+        task: z.string(),
+        note: z.string().default('none'),
+        n: z.coerce.number(),
+      }),
+      template: '{{task}} {{note}} {{n}}',
+    });
+
+    expectTypeOf(component.render).toBeCallableWith({ task: 'x', n: '5' });
   });
 
   it('should type the input from augmentSchema, using its input type', () => {

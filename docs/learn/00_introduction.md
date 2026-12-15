@@ -10,7 +10,7 @@ It has two packages:
 ## Install
 
 ```bash
-npm install promptype
+npm install promptype zod
 npm install -D promptype-cli
 ```
 

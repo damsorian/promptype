@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "typecheck": "tsc",
     "build": "tsx ../../packages/cli/src/index.ts build",
     "build:no-metadata": "tsx ../../packages/cli/src/index.ts build --no-metadata"
   },

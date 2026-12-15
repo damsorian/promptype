@@ -3,20 +3,6 @@ import { Promptype } from './registry.class';
 import { createPromptComposition } from '../composition/composition.factory';
 import { createPromptComponent } from '../component/component.factory';
 
-// Mock TOON library
-vi.mock('@toon-format/toon', () => ({
-  encode: (value: unknown) => {
-    if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-      const keys = Object.keys(value[0] as Record<string, unknown>);
-      const rows = value
-        .map((item) => keys.map((k) => String((item as Record<string, unknown>)[k])).join(','))
-        .join('\n  ');
-      return `[${String(value.length)}]{${keys.join(',')}}:\n  ${rows}`;
-    }
-    return JSON.stringify(value);
-  },
-}));
-
 describe('Promptype', () => {
   // Test components and compositions
   const userComponent = createPromptComponent({
@@ -478,5 +464,32 @@ describe('Promptype', () => {
       const result = registry.getComposition('any-id');
       expect(result).toBeUndefined();
     });
+  });
+
+  it('should not expose its internal list', () => {
+    const registry = new Promptype({ compositions: [composition1] });
+
+    registry.getCompositions().length = 0;
+
+    expect(registry.getCompositions()).toHaveLength(1);
+  });
+
+  it.each([null, undefined, {}, { compostion: {} }, { fixtures: {} }, { composition: undefined }])(
+    'should reject the entry %j',
+    (entry) => {
+      expect(() => new Promptype({ compositions: [entry as never] })).toThrow(
+        /Registry entry 0 is not valid/,
+      );
+    },
+  );
+
+  it.each([5, null, [{ role: 'x' }]])('should reject the fixtures %j', (fixtures) => {
+    expect(
+      () => new Promptype({ compositions: [{ composition: composition1, fixtures } as never] }),
+    ).toThrow(/Fixtures of registry entry "comp-1" must be an object/);
+  });
+
+  it('should reject a config without compositions', () => {
+    expect(() => new Promptype({} as never)).toThrow(/needs a "compositions" array/);
   });
 });

@@ -10,6 +10,8 @@ promptype build [compositionId] [options]
 
 Requires Node.js 22.18+ (or 23.6+) to load `promptype.config.ts` natively.
 
+The command runs the config file and everything it imports, so don't use it in a repository you don't trust.
+
 ## Options
 
 - `-f, --fixture <name>`: build one fixture
@@ -41,19 +43,25 @@ Each preview starts with a header (unless `--no-metadata`):
 - Fixture name and status with required fields provided, for example `complete - 4/4`, `partial - 1/2` or `empty - 0/2` (placeholder fixtures)
 - Schema fields: provided, missing (rendered as `{{field}}` placeholders) or optional
 
+Missing text fields show `{{field}}`. Fields of another type, or with a format such as an email, show a sample value that their schema accepts.
+
+Previews contain the exact text of the prompt, control characters included.
+
 ## Status Warnings
 
 - `partial`: warns missing required fields
-- `placeholder`: warns no fields were provided
+- `placeholder`: warns no required fields were provided
+- Any status: warns about fixture fields that are not in the schema
 
 ## Errors and Exit Code
 
 The command exits with code `1` when:
 
-- The config cannot be loaded.
+- The config cannot be loaded, or its registry is empty.
+- An option or the composition id is empty, for example `--outdir ""`.
 - The composition or fixture you ask for does not exist. The error lists the available ones.
 - A fixture name is invalid, or two fixtures would write the same file.
-- A `complete` fixture fails to build. Its preview file contains the reason.
+- A `complete` fixture fails to build, or any fixture has a value its schema rejects. The preview file contains the reason.
 - A preview file cannot be written.
 
-A `partial` or `placeholder` fixture that fails because of its placeholders only warns.
+A `partial` or `placeholder` fixture that fails because of its placeholders only warns, and names the fields to add to the fixture.
