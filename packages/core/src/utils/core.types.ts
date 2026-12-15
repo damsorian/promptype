@@ -77,6 +77,7 @@ export interface UniversalPromptInstance {
    *
    * @remarks
    * Ideal for completion models or frameworks that expect single text input.
+   * Components that render an empty string are left out, without separator or wrapper.
    */
   asString(): string;
 
@@ -87,6 +88,8 @@ export interface UniversalPromptInstance {
    *
    * @remarks
    * Standard format for chat models (OpenAI, Anthropic, Google, etc.).
+   * Components that render an empty string add no message, so the array can be empty
+   * and a message's position can change with the input.
    */
   asMessages(): ChatMessage[];
 
@@ -95,7 +98,7 @@ export interface UniversalPromptInstance {
    *
    * @property id - Unique ID of the composition that generated this instance
    * @property inputData - The data used to build this instance
-   * @property components - Per-component metadata
+   * @property components - Metadata of every component, in order, including those that render empty
    */
   readonly metadata: {
     id: string;
