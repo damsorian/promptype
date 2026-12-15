@@ -13,6 +13,8 @@ export {
   COSTAR_PATTERN,
   CHAIN_OF_THOUGHT_PATTERN,
   FEW_SHOT_PATTERN,
-  REACT_PATTERN,
+  RTF_PATTERN,
+  RISEN_PATTERN,
+  CRISPE_PATTERN,
 } from './composition-pattern.prebuilt.js';
 export type { PrebuiltPatternName } from './composition-pattern.prebuilt.js';

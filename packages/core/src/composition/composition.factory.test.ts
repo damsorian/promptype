@@ -950,7 +950,7 @@ describe('createPromptComposition', () => {
   it('should enforce a prebuilt pattern', () => {
     const staticComponent = (key: string) =>
       createPromptComponent({ key, template: `${key} section` });
-    const raceComponents = ['role', 'action', 'context', 'examples'].map(staticComponent);
+    const raceComponents = ['role', 'action', 'context', 'expectation'].map(staticComponent);
 
     const composition = createPromptComposition({
       id: 'race-composition',
@@ -959,15 +959,15 @@ describe('createPromptComposition', () => {
     });
 
     expect(composition.build({}).asString()).toBe(
-      'role section\naction section\ncontext section\nexamples section',
+      'role section\naction section\ncontext section\nexpectation section',
     );
     expect(() => {
       createPromptComposition({
-        id: 'race-missing-examples',
+        id: 'race-missing-expectation',
         components: raceComponents.slice(0, 3),
         pattern: RACE_PATTERN,
       });
-    }).toThrow('Missing required components: examples');
+    }).toThrow('Missing required components: expectation');
   });
 
   it('should pass context to render', () => {

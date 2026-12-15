@@ -44,7 +44,7 @@
   const result = await ask(refine.build({ text }).asString());
   ```
 
-  If you used the history or the progress, keep them in your code or in the workflow of your framework. `CHAIN_OF_THOUGHT_PATTERN` and `COMPOSITION_REACT_PATTERN` are composition patterns and stay.
+  If you used the history or the progress, keep them in your code or in the workflow of your framework. `CHAIN_OF_THOUGHT_PATTERN` is a composition pattern and stays.
 
 - fe17162: Remove content validation. Composition patterns are now structural only.
 
@@ -159,6 +159,26 @@
   - Removed the `tslib` dependency and the source maps, which pointed to files that were not published. The package includes its license.
 
   **Migration:** update Node.js and Zod, remove `keyFolding`, and update snapshots of prompts that use TOON with nested objects.
+
+- e84ba5f: Update the built-in patterns.
+
+  - Added `RTF_PATTERN`, `RISEN_PATTERN` and `CRISPE_PATTERN`.
+  - `RACE_PATTERN` requires `expectation` instead of `examples`. The E in RACE usually stands for Expectation.
+  - Removed `COMPOSITION_REACT_PATTERN` and `PREBUILT_PATTERNS.REACT`. In ReAct, the thought, the action and the observation happen while an agent runs; they are not sections of a prompt.
+
+  **Migration:** rename the `examples` component of a RACE prompt to `expectation` if that is what it describes. To keep a previous structure, define it in your code:
+
+  ```ts
+  const racePattern = createCompositionPattern({
+    id: 'race',
+    components: [{ key: 'role' }, { key: 'action' }, { key: 'context' }, { key: 'examples' }],
+  });
+
+  const reactPattern = createCompositionPattern({
+    id: 'react',
+    components: [{ key: 'thought' }, { key: 'action' }, { key: 'observation' }],
+  });
+  ```
 
 ## [1.0.0] - 2026-02-27
 

@@ -1,7 +1,7 @@
 {
   "name": "promptype-cli",
   "version": "2.0.0",
-  "description": "CLI for Promptype - build and preview prompts",
+  "description": "Write the final text of your Promptype prompts to files, to review them in pull requests",
   "type": "module",
   "bin": {
     "promptype": "dist/index.js"

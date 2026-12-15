@@ -61,6 +61,7 @@
 - Updated dependencies [fb5f437]
 - Updated dependencies [75f849d]
 - Updated dependencies [37c10d7]
+- Updated dependencies [e84ba5f]
   - promptype@2.0.0
 
 ## [1.0.0] - 2026-02-27
