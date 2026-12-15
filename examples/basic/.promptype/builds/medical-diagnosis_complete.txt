@@ -6,12 +6,6 @@ Schema Fields:
   ✓ context (required)
   ✓ task (required)
   ✓ rules (required)
-
-Estimated Input Cost:
-  Input Pricing: $5.00 / 1M tokens ($0.000005/token)
-  Static: 35 tokens / $0.000175
-  Dynamic: 33 tokens / $0.000165
-  Total: 68 tokens / $0.000340
 ---
 <role>
 You are a general practitioner.

@@ -95,80 +95,6 @@ function resolvePlaceholderValue(
   return textPlaceholder;
 }
 
-function buildStaticObject(schema: ZodFieldLike | undefined, depth = 0): Record<string, unknown> {
-  if (!schema?.shape || depth > 3) {
-    return {};
-  }
-
-  const nested: Record<string, unknown> = {};
-  for (const [key, childSchema] of Object.entries(schema.shape) as [
-    string,
-    ZodFieldLike | undefined,
-  ][]) {
-    if (childSchema?.isOptional?.()) {
-      continue;
-    }
-
-    nested[key] = resolveStaticValue(childSchema, depth + 1);
-  }
-
-  return nested;
-}
-
-function resolveStaticValue(schema: ZodFieldLike | undefined, depth = 0): unknown {
-  const candidates: unknown[] = [];
-
-  if (Array.isArray(schema?.options) && schema.options.length > 0) {
-    candidates.push(schema.options[0]);
-  }
-
-  if (schema && 'value' in schema) {
-    candidates.push(schema.value);
-  }
-
-  candidates.push('');
-  candidates.push([]);
-  candidates.push(buildStaticObject(schema, depth + 1));
-  candidates.push(0);
-  candidates.push(false);
-  candidates.push(null);
-  candidates.push({});
-
-  for (const candidate of candidates) {
-    if (tryCandidate(schema, candidate)) {
-      return candidate;
-    }
-  }
-
-  return '';
-}
-
-function buildStaticData(
-  schema: ZodObjectLike,
-  sourceData: Record<string, unknown>,
-): Record<string, unknown> {
-  const staticData: Record<string, unknown> = {};
-
-  for (const key of Object.keys(sourceData)) {
-    staticData[key] = resolveStaticValue(schema.shape[key]);
-  }
-
-  return staticData;
-}
-
-function formatTokenCount(value: number): string {
-  return new Intl.NumberFormat('en-US').format(value);
-}
-
-function formatUsd(value: number): string {
-  return `$${value.toFixed(6)}`;
-}
-
-function formatInputPricingLine(inputTokenPrice: number): string {
-  const perMillion = inputTokenPrice * 1_000_000;
-  return `Input Pricing: $${perMillion.toFixed(2)} / 1M tokens ($${inputTokenPrice.toFixed(6)}/token)`;
-}
-
 function applyMissingPlaceholders(
   schema: ZodObjectLike,
   data: Record<string, unknown>,
@@ -307,7 +233,6 @@ export async function generatePreviews(
         composition,
         name,
         data,
-        cost: entry.cost,
       });
     }
   }
@@ -324,7 +249,7 @@ export async function generatePreviews(
   let totalWarnings = 0;
 
   for (const target of buildTargets) {
-    const { composition, name, data, cost } = target;
+    const { composition, name, data } = target;
 
     // Analyze fixture completeness
     const analysis = analyzeFixtureStatus(composition.schema, data);
@@ -346,28 +271,10 @@ export async function generatePreviews(
         : applyMissingPlaceholders(composition.schema, sourceData, analysis.missing);
 
     let rendered = '';
-    let estimatedTokens: number | undefined;
-    let staticEstimatedTokens = 0;
-    let dynamicEstimatedTokens = 0;
     let buildErrorMessage: string | undefined;
 
     try {
-      const prompt = composition.build(dataWithPlaceholders);
-      rendered = prompt.asString();
-      estimatedTokens =
-        analysis.status === 'complete' ? prompt.metadata.estimatedTokens : undefined;
-
-      if (analysis.status === 'complete' && estimatedTokens !== undefined) {
-        try {
-          const staticData = buildStaticData(composition.schema, sourceData);
-          const staticPrompt = composition.build(staticData);
-          staticEstimatedTokens = Math.min(staticPrompt.metadata.estimatedTokens, estimatedTokens);
-          dynamicEstimatedTokens = estimatedTokens - staticEstimatedTokens;
-        } catch {
-          staticEstimatedTokens = 0;
-          dynamicEstimatedTokens = estimatedTokens;
-        }
-      }
+      rendered = composition.build(dataWithPlaceholders).asString();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       buildErrorMessage = message;
@@ -412,18 +319,6 @@ export async function generatePreviews(
         `Composition ID: ${composition.id}`,
         `Fixture: ${name} (${analysis.statusLabel})`,
         ...(fieldsList.length > 0 ? ['Schema Fields:', ...fieldsList] : []),
-        ...(analysis.status === 'complete' && estimatedTokens !== undefined
-          ? cost
-            ? [
-                '',
-                'Estimated Input Cost:',
-                `  ${formatInputPricingLine(cost.inputTokenPrice)}`,
-                `  Static: ${formatTokenCount(staticEstimatedTokens)} tokens / ${formatUsd(staticEstimatedTokens * cost.inputTokenPrice)}`,
-                `  Dynamic: ${formatTokenCount(dynamicEstimatedTokens)} tokens / ${formatUsd(dynamicEstimatedTokens * cost.inputTokenPrice)}`,
-                `  Total: ${formatTokenCount(estimatedTokens)} tokens / ${formatUsd(estimatedTokens * cost.inputTokenPrice)}`,
-              ]
-            : [`Estimated Tokens: ${estimatedTokens}`]
-          : []),
         '---',
         '',
       ].join('\n');

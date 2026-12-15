@@ -151,7 +151,7 @@ export interface PromptComposition extends Readonly<PromptCompositionConfig> {
    * **This is the main method for production use.**
    *
    * Validates input data, renders all components, applies wrappers,
-   * calculates estimated token counts, and returns a complete prompt instance.
+   * and returns a complete prompt instance.
    *
    * @param data - Input data matching the composition's schema
    * @param options - Optional build options
@@ -169,7 +169,6 @@ export interface PromptComposition extends Readonly<PromptCompositionConfig> {
    * });
    *
    * console.log(prompt.asString());
-   * console.log(prompt.metadata.estimatedTokens);
    */
   build(data: unknown, options?: BuildOptions): UniversalPromptInstance;
 }

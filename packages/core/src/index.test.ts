@@ -20,18 +20,6 @@ vi.mock('@toon-format/toon', () => ({
 }));
 
 describe('Promptype Index Exports', () => {
-  describe('Core Types', () => {
-    it('should export CostConfig type', () => {
-      // Type-only test, will be checked at compile time
-      const config: Promptype.CostConfig = {
-        inputTokenPrice: 0.00001,
-        outputTokenPrice: 0.00003,
-        currency: 'USD',
-      };
-      expect(config).toBeDefined();
-    });
-  });
-
   describe('Component Feature', () => {
     it('should export createPromptComponent', () => {
       expect(typeof Promptype.createPromptComponent).toBe('function');
@@ -83,10 +71,6 @@ describe('Promptype Index Exports', () => {
   describe('Utilities', () => {
     it('should export formatValidationError', () => {
       expect(typeof Promptype.formatValidationError).toBe('function');
-    });
-
-    it('should export countTokens', () => {
-      expect(typeof Promptype.countTokens).toBe('function');
     });
   });
 });

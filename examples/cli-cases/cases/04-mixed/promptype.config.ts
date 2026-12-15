@@ -4,11 +4,6 @@ import { securityReview } from '../../src/shared/compositions/security-review.ts
 import { quickPrompt } from '../../src/shared/compositions/quick-prompt.ts';
 
 export default new Promptype({
-  defaultCost: {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD',
-  },
   compositions: [
     {
       composition: supportFull,

@@ -1,5 +1,19 @@
+import { assertKnownOptions } from '../utils/errors/index.js';
 import { PromptypeConfig, CompositionEntry, CompositionInput } from './registry.types.js';
-import type { CostConfig } from '../utils/core.types.js';
+
+/**
+ * Options accepted by the {@link Promptype} constructor and by each composition entry.
+ * `satisfies` keeps these lists in sync with the registry types.
+ * @internal
+ */
+const REGISTRY_OPTIONS = {
+  compositions: true,
+} as const satisfies Record<keyof PromptypeConfig, true>;
+
+const COMPOSITION_ENTRY_OPTIONS = {
+  composition: true,
+  fixtures: true,
+} as const satisfies Record<keyof CompositionEntry, true>;
 
 /**
  * Central registry for prompt compositions and their fixture data.
@@ -7,7 +21,6 @@ import type { CostConfig } from '../utils/core.types.js';
  * Promptype centralizes all compositions and fixtures in your project:
  * - Unified access to all registered compositions
  * - Fixture data for CLI preview generation
- * - Optional cost estimation defaults for tooling
  * - Single source of truth for your prompt catalog
  * - Integration point for tooling (CLI, documentation generators, etc.)
  *
@@ -61,12 +74,6 @@ export class Promptype {
   private readonly _compositions: CompositionEntry[];
 
   /**
-   * Default token pricing for tooling estimation.
-   * Resolution fallback when an entry does not define `cost`.
-   */
-  readonly defaultCost?: CostConfig;
-
-  /**
    * Creates a new Promptype registry instance.
    *
    * Accepts compositions in two formats:
@@ -77,6 +84,7 @@ export class Promptype {
    *
    * @param config - Registry configuration with compositions
    * @throws {Error} When duplicate composition IDs are found
+   * @throws {Error} When the config or a composition entry has an unknown option
    *
    * @example
    * // Direct format
@@ -95,7 +103,7 @@ export class Promptype {
    * });
    */
   constructor(config: PromptypeConfig) {
-    this.defaultCost = config.defaultCost;
+    assertKnownOptions(config, REGISTRY_OPTIONS, 'registry config');
     const normalizedEntries = this.normalizeEntries(config.compositions);
     this.validateUniqueIds(normalizedEntries);
     this._compositions = normalizedEntries;
@@ -188,13 +196,8 @@ export class Promptype {
    * Normalizes composition inputs to CompositionEntry format.
    *
    * Accepts:
-   * - PromptComposition: Wraps in `{ composition, fixtures: undefined, cost: defaultCost }`
-   * - CompositionEntry: Returns normalized with resolved `cost`
-   *
-   * Cost resolution order:
-   * 1. Entry-level `cost`
-   * 2. Registry `defaultCost`
-   * 3. `undefined`
+   * - PromptComposition: Wraps in `{ composition, fixtures: undefined }`
+   * - CompositionEntry: Returned as is
    *
    * @param inputs - Array of compositions in any accepted format
    * @returns Normalized array of CompositionEntry objects
@@ -203,17 +206,17 @@ export class Promptype {
    */
   private normalizeEntries(inputs: CompositionInput[]): CompositionEntry[] {
     return inputs.map((input) => {
-      const entry: CompositionEntry = this.isCompositionEntry(input)
-        ? input
-        : {
-            composition: input,
-            fixtures: undefined,
-          };
+      if (!this.isCompositionEntry(input)) {
+        return { composition: input, fixtures: undefined };
+      }
 
-      return {
-        ...entry,
-        cost: entry.cost ?? this.defaultCost ?? undefined,
-      };
+      assertKnownOptions(
+        input,
+        COMPOSITION_ENTRY_OPTIONS,
+        `registry entry "${input.composition.id}"`,
+      );
+      // Kept by reference: entries come from trusted config and are not mutated here
+      return input;
     });
   }
 

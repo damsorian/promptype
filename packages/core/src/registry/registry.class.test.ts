@@ -18,18 +18,6 @@ vi.mock('@toon-format/toon', () => ({
 }));
 
 describe('Promptype', () => {
-  const DEFAULT_COST = {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD' as const,
-  };
-
-  const ENTRY_COST = {
-    inputTokenPrice: 0.000003,
-    outputTokenPrice: 0.000015,
-    currency: 'USD' as const,
-  };
-
   // Test components and compositions
   const userComponent = createPromptComponent({
     key: 'role',
@@ -56,6 +44,26 @@ describe('Promptype', () => {
   const composition3 = createPromptComposition({
     id: 'comp-3',
     components: [userComponent, taskComponent],
+  });
+
+  describe('unknown options', () => {
+    it('should reject a removed registry option', () => {
+      const legacyConfig = { compositions: [composition1], defaultCost: { inputTokenPrice: 1 } };
+
+      expect(() => new Promptype(legacyConfig)).toThrow(
+        '[Promptype] Unknown option "defaultCost" in registry config.\n' +
+          '> Valid options: compositions.',
+      );
+    });
+
+    it('should reject a removed option on a composition entry', () => {
+      const legacyEntry = { composition: composition1, cost: { inputTokenPrice: 1 } };
+
+      expect(() => new Promptype({ compositions: [legacyEntry] })).toThrow(
+        '[Promptype] Unknown option "cost" in registry entry "comp-1".\n' +
+          '> Valid options: composition, fixtures.',
+      );
+    });
   });
 
   describe('constructor', () => {
@@ -96,64 +104,6 @@ describe('Promptype', () => {
           compositions: [{ composition: composition1 }, { composition: composition1 }],
         });
       }).toThrow('comp-1');
-    });
-
-    it('should expose defaultCost when provided', () => {
-      const registry = new Promptype({
-        compositions: [composition1],
-        defaultCost: DEFAULT_COST,
-      });
-
-      expect(registry.defaultCost).toEqual(DEFAULT_COST);
-    });
-
-    it('should keep defaultCost undefined when not provided', () => {
-      const registry = new Promptype({
-        compositions: [composition1],
-      });
-
-      expect(registry.defaultCost).toBeUndefined();
-    });
-  });
-
-  describe('Cost resolution', () => {
-    it('should apply defaultCost to direct composition entries', () => {
-      const registry = new Promptype({
-        compositions: [composition1],
-        defaultCost: DEFAULT_COST,
-      });
-
-      const entry = registry.getComposition('comp-1');
-      expect(entry?.cost).toEqual(DEFAULT_COST);
-    });
-
-    it('should apply defaultCost when entry has no cost override', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1, fixtures: { basic: { role: 'doctor' } } }],
-        defaultCost: DEFAULT_COST,
-      });
-
-      const entry = registry.getComposition('comp-1');
-      expect(entry?.cost).toEqual(DEFAULT_COST);
-    });
-
-    it('should prioritize entry cost over defaultCost', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1, cost: ENTRY_COST }],
-        defaultCost: DEFAULT_COST,
-      });
-
-      const entry = registry.getComposition('comp-1');
-      expect(entry?.cost).toEqual(ENTRY_COST);
-    });
-
-    it('should keep cost undefined when no entry cost and no defaultCost are provided', () => {
-      const registry = new Promptype({
-        compositions: [{ composition: composition1 }],
-      });
-
-      const entry = registry.getComposition('comp-1');
-      expect(entry?.cost).toBeUndefined();
     });
   });
 

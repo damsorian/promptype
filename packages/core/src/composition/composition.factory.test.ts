@@ -48,7 +48,6 @@ describe('createPromptComposition', () => {
 
       const prompt = composition.build({});
       expect(prompt.asString()).toBe('');
-      expect(prompt.metadata.estimatedTokens).toBe(0);
       expect(prompt.metadata.components).toHaveLength(0);
     });
 
@@ -152,7 +151,6 @@ describe('createPromptComposition', () => {
       // Metadata should still track empty component
       expect(prompt.metadata.components).toHaveLength(2);
       expect(prompt.metadata.components[0].key).toBe('empty');
-      expect(prompt.metadata.components[0].estimatedTokens).toBe(0);
     });
 
     it('should handle single component without separator', () => {
@@ -254,7 +252,6 @@ describe('createPromptComposition', () => {
     expect(prompt.asString()).toContain('You are a assistant');
     expect(prompt.asString()).toContain('Task: help users');
     expect(prompt.metadata.id).toBe('build-test');
-    expect(prompt.metadata.estimatedTokens).toBeGreaterThan(0);
   });
 
   it('should render components with default separator', () => {
@@ -903,7 +900,6 @@ describe('createPromptComposition', () => {
       const usersMetadata = prompt.metadata.components.find((c) => c.key === 'users-list');
       expect(usersMetadata?.optimization).toBeDefined();
       expect(usersMetadata?.optimization?.keysOptimized).toEqual(['users']);
-      expect(usersMetadata?.optimization?.reduction).toBeGreaterThan(0);
     });
   });
 });

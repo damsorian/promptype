@@ -37,7 +37,6 @@ const prompt = createPromptComposition({
 }).build({ role: 'analyst', task: 'review this report' });
 
 console.log(prompt.asString());
-console.log(prompt.metadata.estimatedTokens);
 ```
 
 ## Features
@@ -47,7 +46,7 @@ console.log(prompt.metadata.estimatedTokens);
 - Composition patterns
 - Prompt strategies
 - Registry (`Promptype`)
-- Metadata (`estimatedTokens`)
+- Metadata (composition ID, input data, per-component details)
 
 ## License
 

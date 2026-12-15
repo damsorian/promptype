@@ -17,7 +17,7 @@ export interface ComponentRenderResult {
   metadata: {
     /**
      * Optimization statistics (only present if optimizer is configured).
-     * Includes original vs optimized token counts, reduction percentage, and which keys were optimized.
+     * Lists which keys were optimized.
      */
     optimization?: OptimizationMetadata;
   };
@@ -115,7 +115,7 @@ export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape
   template: string | TemplateFunction<TSchema>;
 
   /**
-   * Optional optimizer configuration for token-efficient serialization
+   * Optional optimizer configuration for compact serialization
    * @see OptimizerConfig
    */
   optimizer?: OptimizerConfig;
@@ -156,7 +156,7 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    *
    * **When to use `render()` directly:**
    * - Unit testing individual component output and optimization
-   * - Debugging component rendering logic and token reduction
+   * - Debugging component rendering logic and optimization
    * - A/B testing different optimizer configurations
    * - Using a standalone component without composition (rare)
    *
@@ -169,11 +169,10 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * // ✅ Testing/Debugging
    * const result = component.render({ role: 'doctor' });
    * console.log(result.content); // "You are a doctor."
-   * console.log(result.metadata.optimization?.reduction); // 0 (no optimization)
+   * console.log(result.metadata.optimization); // undefined (no optimizer)
    *
    * // ✅ Testing optimization
    * const result = componentWithOptimizer.render({ users: [...] });
-   * console.log(result.metadata.optimization?.reduction); // 60.5
    * console.log(result.metadata.optimization?.keysOptimized); // ['users']
    *
    * // ✅ Error handling in tests

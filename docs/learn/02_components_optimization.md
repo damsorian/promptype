@@ -1,6 +1,6 @@
 # Components Optimization
 
-Promptype supports token optimization on component output.
+Promptype can serialize structured input data in a compact format (TOON) before it reaches the template.
 
 ## Enable Optimization
 
@@ -28,9 +28,9 @@ const usersComponent = createPromptComponent({
 
 ## Result
 
-Optimization reduces token usage for dense structured data.
+TOON is more compact than JSON for arrays of objects, because it does not repeat the keys for every item.
 
-Read optimization stats on:
+See which keys were optimized on:
 
 - `component.render(...).metadata.optimization`
 - `prompt.metadata.components[].optimization` when using compositions

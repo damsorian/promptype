@@ -21,13 +21,13 @@ Every commit must be **self-contained**: it builds, passes tests, and makes sens
 
 ```bash
 feat: add retry strategy for failed requests
-fix: resolve token counting for empty strings
+fix: resolve placeholder rendering for empty strings
 refactor: standardize file naming and reorganize utils folder
 docs: update installation instructions
 
 # branches
 feat/retry-strategy
-fix/token-counting
+fix/placeholder-rendering
 refactor/file-naming
 docs/installation
 ```
@@ -47,12 +47,12 @@ Breaking changes require the `!` suffix and a `BREAKING CHANGE` footer explainin
 **Example:**
 
 ```bash
-feat!: change default tokenizer to tiktoken
+feat!: rename example option
 
 BREAKING CHANGE:
-- `defaultTokenizer` option removed, tiktoken is the default
-- `countTokens()` return type changed from number to TokenResult
-- `Tokenizer` interface requires `model` property
+- `fooOption` option renamed to `barOption`
+- `FooStyle` type renamed to `BarStyle`
+- Migration: rename the option in every call that passes it
 ```
 
 ## Rules
@@ -72,7 +72,7 @@ Same types for commits and branches:
 | Type       | Description                                          | Branch Example              |
 | ---------- | ---------------------------------------------------- | --------------------------- |
 | `feat`     | New feature or functionality                         | `feat/retry-strategy`       |
-| `fix`      | Bug fix                                              | `fix/token-counting`        |
+| `fix`      | Bug fix                                              | `fix/placeholder-rendering` |
 | `refactor` | Code refactoring (no feat or fix)                    | `refactor/monorepo`         |
 | `docs`     | Documentation changes                                | `docs/api-examples`         |
 | `test`     | Add or update tests                                  | `test/composition-coverage` |

@@ -26,17 +26,6 @@ await llmClient.generate({
 });
 ```
 
-## Usage + Cost Calculation Pattern
+## Usage and Cost
 
-```typescript
-const instance = composition.build(data);
-const response = await client.chat.completions.create({
-  model: 'gpt-4o',
-  messages: instance.asMessages(),
-});
-
-const inputTokens = response.usage?.prompt_tokens ?? instance.metadata.estimatedTokens;
-const outputTokens = response.usage?.completion_tokens ?? 0;
-
-const totalCost = inputTokens * inputTokenPrice + outputTokens * outputTokenPrice;
-```
+Promptype does not measure tokens or cost. Use the usage your provider returns (for example `response.usage`) or the observability of your framework (Mastra, Langfuse, LangSmith) to measure real token usage and cost.

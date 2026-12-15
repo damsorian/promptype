@@ -17,7 +17,7 @@ Promptype is a **prompt engineering framework** that brings structure and engine
 
 ### **Component-Based Architecture**
 
-Define prompts as composable, reusable components. Combine them into full compositions with schema validation, token metadata, and multi-turn chain support — applying the same engineering discipline used in mature software frameworks to your prompt layer.
+Define prompts as composable, reusable components. Combine them into full compositions with schema validation, structural patterns, and multi-turn chain support — applying the same engineering discipline used in mature software frameworks to your prompt layer.
 
 ### **Type-Safe by Design**
 
@@ -29,7 +29,7 @@ Works with OpenAI, Anthropic, Mastra AI, LangChain, or any LLM provider. Your pr
 
 ### **Production Ready**
 
-Estimated token metadata, structural patterns, and multi-turn chains.
+Structural patterns and multi-turn chains.
 
 ---
 
@@ -145,7 +145,7 @@ Note: Function templates receive a context object with `input` (your validated d
 
 ### 2. Compositions
 
-**Orchestrate multiple components into complete prompts with rich estimated token metadata.**
+**Orchestrate multiple components into complete prompts.**
 
 ```typescript
 const composition = createPromptComposition({
@@ -174,13 +174,7 @@ console.log(prompt.asString());
 // Analyze this patient data
 // </task>
 
-// Automatic estimated token metadata
-console.log(prompt.metadata.estimatedTokens); // Total estimated input tokens
-console.log(prompt.metadata.components); // Per-component breakdown
-
-// Optional external estimation
-const inputCostEstimate = prompt.metadata.estimatedTokens * 0.000005;
-console.log(`Estimated input cost: $${inputCostEstimate.toFixed(6)}`);
+console.log(prompt.metadata.components); // Per-component metadata
 
 // messageRoles maps component keys to chat message roles
 const messages = prompt.asMessages();
@@ -198,8 +192,7 @@ const messages = prompt.asMessages();
 - ✅ Context propagation
 - ✅ Multiple output formats (string, messages)
 - ✅ Component wrappers (XML, Markdown, Brackets)
-- ✅ Built-in estimated token metadata
-- ✅ Token optimization with TOON (30-60% reduction)
+- ✅ Compact serialization of structured data with TOON
 
 ---
 
@@ -304,11 +297,6 @@ export default new Promptype({
 
 // Or with fixtures for CLI preview generation
 export default new Promptype({
-  defaultCost: {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD',
-  },
   compositions: [
     {
       composition: medicalDiagnosis,
@@ -346,9 +334,9 @@ const specific = registry.getComposition('medical-diagnosis');
 
 ---
 
-### 6. Token Optimization
+### 6. Compact Serialization
 
-**Reduce LLM costs by 30-60% with native TOON integration.**
+**Serialize structured data with TOON, a more compact format than JSON for arrays of objects.**
 
 ```typescript
 const component = createPromptComponent({
@@ -371,7 +359,7 @@ ${optimized.users}
   `,
 });
 
-// TOON format is significantly more token-efficient than JSON
+// TOON avoids repeating keys for every item, unlike JSON
 ```
 
 **TOON Output:**
@@ -385,10 +373,9 @@ ${optimized.users}
 
 **Features:**
 
-- ✅ 30-60% token reduction for arrays of objects
+- ✅ Compact output for arrays of objects and nested objects
 - ✅ Automatic detection of optimizable data
 - ✅ Partnership with [TOON Format](https://github.com/toon-format/toon)
-- ✅ Native integration with token efficiency analysis
 
 ---
 
@@ -448,11 +435,6 @@ import { Promptype } from 'promptype';
 import { medicalDiagnosis, codeReview, simplePrompt } from './prompts';
 
 export default new Promptype({
-  defaultCost: {
-    inputTokenPrice: 0.000005,
-    outputTokenPrice: 0.000015,
-    currency: 'USD',
-  },
   compositions: [
     {
       composition: medicalDiagnosis,
@@ -491,8 +473,6 @@ npx promptype build
 
 - ✅ Preview generation from fixtures
 - ✅ Fixture completeness analysis (complete/partial/placeholder)
-- ✅ `Estimated Input Cost` block for complete fixtures when pricing config is available
-- ✅ Token-only metadata fallback when pricing config is not available
 - ✅ Automatic stale file cleanup (disable with `--no-clean`)
 - ✅ Clean output mode for copy-paste
 - ✅ Monorepo support with smart path resolution

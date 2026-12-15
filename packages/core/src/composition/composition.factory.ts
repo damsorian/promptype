@@ -9,7 +9,6 @@ import {
   OptimizationMetadata,
 } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
-import { countTokens } from '../utils/tokenizer/tokenizer.js';
 import { formatValidationError } from '../utils/errors/errors.js';
 
 /**
@@ -158,7 +157,7 @@ function _inferSchema(components: PromptComponent<any>[]): ZodObject<any> {
  * Creates a composition that combines multiple prompt components into a cohesive prompt structure.
  *
  * This is the main factory function for assembling structured prompts with validation,
- * schema inference, token metadata, and pattern enforcement capabilities.
+ * schema inference, metadata, and pattern enforcement capabilities.
  *
  * @param config - Configuration object for the composition
  * @param config.id - Unique identifier for the composition (alphanumeric, underscores, hyphens; must start with letter/underscore)
@@ -259,23 +258,15 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
     return { validatedData, parts };
   };
 
-  // Helper: Calculate initial metadata for components and composition
-  const _calculateInitialMetadata = (
+  // Helper: Build per-component metadata
+  const _buildComponentsMetadata = (
     renderedParts: {
       key: string;
-      renderedText: string;
       optimizationMetadata?: OptimizationMetadata;
     }[],
-  ): {
-    componentsMetadata: ComponentMetadata[];
-    totalEstimatedTokens: number;
-  } => {
-    const componentsMetadata: ComponentMetadata[] = renderedParts.map((part) => {
-      const estimatedTokens = countTokens(part.renderedText);
-      const metadata: ComponentMetadata = {
-        key: part.key,
-        estimatedTokens,
-      };
+  ): ComponentMetadata[] =>
+    renderedParts.map((part) => {
+      const metadata: ComponentMetadata = { key: part.key };
 
       if (part.optimizationMetadata) {
         metadata.optimization = part.optimizationMetadata;
@@ -283,13 +274,6 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
 
       return metadata;
     });
-
-    const totalEstimatedTokens = componentsMetadata.reduce(
-      (sum, metadata) => sum + metadata.estimatedTokens,
-      0,
-    );
-    return { componentsMetadata, totalEstimatedTokens };
-  };
 
   // --- Returned Object Implementation ---
   const composition: PromptComposition = {
@@ -306,8 +290,7 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
       const context = options?.context;
       const { validatedData, parts: renderedParts } = renderComponents(data, context);
 
-      // Calculate metadata for all components
-      const { componentsMetadata, totalEstimatedTokens } = _calculateInitialMetadata(renderedParts);
+      const componentsMetadata = _buildComponentsMetadata(renderedParts);
 
       // Join components with separator
       const fullPromptText = renderedParts.map((p) => p.renderedText).join(separator);
@@ -335,7 +318,6 @@ export function createPromptComposition(config: PromptCompositionConfig): Prompt
 
         metadata: {
           id: id,
-          estimatedTokens: totalEstimatedTokens,
           inputData: validatedData,
           components: componentsMetadata,
         },

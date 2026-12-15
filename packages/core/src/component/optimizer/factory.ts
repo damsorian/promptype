@@ -1,6 +1,5 @@
 import { encode } from '@toon-format/toon';
 import type { OptimizerConfig, OptimizationResult, OptimizationMetadata } from './types.js';
-import { countTokens } from '../../utils/tokenizer/tokenizer.js';
 
 export type { OptimizationMetadata };
 
@@ -54,20 +53,9 @@ export function optimizeInput<T extends Record<string, unknown>>(
     }
   }
 
-  // Calculate token savings
-  const originalTokens = countTokens(JSON.stringify(input));
-  const optimizedTokens = countTokens(Object.values(optimized).join('\n'));
-  const reduction =
-    keysOptimized.length > 0 ? ((originalTokens - optimizedTokens) / originalTokens) * 100 : 0;
-
   return {
     original: input,
     optimized,
-    metadata: {
-      originalTokens,
-      optimizedTokens,
-      reduction,
-      keysOptimized,
-    },
+    metadata: { keysOptimized },
   };
 }
