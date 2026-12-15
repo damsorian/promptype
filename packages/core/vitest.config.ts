@@ -13,6 +13,12 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: ['src/**/*.test.ts'],
+    // Type-level tests: checked by tsc, so they fail on type errors
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.types.test.ts'],
+      tsconfig: './tsconfig.typecheck.json',
+    },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

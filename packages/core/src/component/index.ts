@@ -4,6 +4,7 @@
 
 export { createPromptComponent } from './component.factory.js';
 export type {
+  EmptyShape,
   PromptComponent,
   PromptComponentConfig,
   ComponentRenderResult,

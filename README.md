@@ -84,11 +84,12 @@ const myPrompt = createPromptComposition({
   components: [roleComponent, taskComponent], // Reusable building blocks
 });
 
-// 3. Build with type-safe inputs
+// 3. Build with type-safe inputs, inferred from the component schemas
 const prompt = myPrompt.build({
   role: 'helpful assistant',
   task: 'Analyze this dataset',
 });
+// myPrompt.build({ role: 'helpful assistant' }); // ❌ Type error: task is missing
 
 console.log(prompt.asString());
 // Output:
