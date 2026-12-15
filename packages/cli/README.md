@@ -1,45 +1,37 @@
 # promptype-cli
 
-Generate prompt preview files from your Promptype registry fixtures.
-
-Before you start:
-
-- [Repository README](https://github.com/mindtone-ai/promptype/blob/main/README.md)
-- [Learning Docs](https://github.com/mindtone-ai/promptype/tree/main/docs/learn)
-
-## Installation
+Writes the final text of your [Promptype](https://www.npmjs.com/package/promptype) prompts to files, so you can read them and review their changes in a pull request.
 
 ```bash
 npm install -D promptype-cli
 ```
 
-Requires Node.js 22.18+ (or 23.6+): the CLI loads `promptype.config.ts` with Node's built-in TypeScript support. Imports between your `.ts` files need the file extension (`./prompt.ts`), types need `import type`, and TypeScript-only syntax that emits code, such as `enum`, is not supported.
+Requires Node.js 22.18+ (or 23.6+).
 
-## Quick Usage
+List your compositions, with example data, in `promptype.config.ts`:
+
+```ts
+import { Promptype } from 'promptype';
+import { codeReview } from './prompts.ts';
+
+export default new Promptype({
+  compositions: [
+    {
+      composition: codeReview,
+      fixtures: {
+        security: { role: 'security engineer', code: 'eval(input)' },
+      },
+    },
+  ],
+});
+```
 
 ```bash
 npx promptype build
+# writes .promptype/builds/code-review_security.txt
 ```
 
-```bash
-npx promptype build [compositionId] [options]
-```
-
-Options:
-
-- `-f, --fixture <name>`: build a single fixture
-- `-o, --outdir <path>`: set output directory
-- `-c, --config <path>`: set config file path
-- `--no-metadata`: generate previews without header metadata
-- `--no-clean`: keep stale preview files
-
-## Features
-
-- Fixture-driven preview generation (`complete`, `partial`, `placeholder`)
-- Metadata header controls (`--no-metadata`)
-- Stale preview cleanup by default (`--no-clean` to disable)
-- Default output directory: `.promptype/builds`
-- Exit code `1` when the config, a filter, a complete fixture or a fixture value fails, so CI can catch it
+See the [previews guide](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/previews.md) for options, incomplete data and exit codes.
 
 ## License
 
