@@ -1,6 +1,6 @@
 {
   "name": "promptype-cli",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "CLI for Promptype - build and preview prompts",
   "type": "module",
   "bin": {
@@ -44,14 +44,14 @@
     "url": "https://github.com/mindtone-ai/promptype/issues"
   },
   "peerDependencies": {
-    "promptype": "^1.0.0"
+    "promptype": "^2.0.0"
   },
   "dependencies": {
     "chalk": "^6.0.1",
     "commander": "^15.1.0"
   },
   "devDependencies": {
-    "promptype": "1.0.0",
+    "promptype": "2.0.0",
     "tsx": "4.23.15"
   }
 }

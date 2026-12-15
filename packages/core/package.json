@@ -1,6 +1,6 @@
 {
   "name": "promptype",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A powerful and type-safe prompt engineering framework for TypeScript",
   "type": "module",
   "main": "dist/index.js",
