@@ -9,7 +9,7 @@
 - **Package Manager**: npm 11+
 - **Language**: TypeScript (strict mode)
 - **Quality**: ESLint 10+ & Prettier 3+
-- **Testing**: Vitest 4+
+- **Testing**: Vitest 5+
 
 ```
 packages/

@@ -12,9 +12,9 @@ This example demonstrates the core features of Promptype:
 ```
 basic/
 ├── src/
-│   ├── components.ts      # Reusable prompt components
-│   └── compositions.ts    # Complete prompts with fixtures
-├── promptype.config.ts    # Registry configuration
+│   ├── components/        # Reusable prompt components
+│   └── compositions/      # Complete prompts
+├── promptype.config.ts    # Registry configuration with fixtures
 └── .promptype/
     └── builds/            # Generated preview files
 ```
@@ -124,7 +124,6 @@ Schema Fields:
   ✓ task (required)
   ✓ rules (required)
 ---
-
 <role>
 You are a general practitioner.
 </role>
@@ -152,15 +151,14 @@ Schema Fields:
   ✗ role (required) → placeholder
   ✗ task (required) → placeholder
 ---
-
 You are a {{role}}.
 Task: {{task}}
 ```
 
 ## Learning Path
 
-1. **Explore components** - See how reusable building blocks are defined in `src/components.ts`
-2. **Study compositions** - Learn how components are combined in `src/compositions.ts`
+1. **Explore components** - See how reusable building blocks are defined in `src/components/`
+2. **Study compositions** - Learn how components are combined in `src/compositions/`
 3. **Understand fixtures** - See how example data is provided for preview generation
 4. **Run the CLI** - Generate previews and inspect the output files
 5. **Modify and experiment** - Try adding new components, compositions, or fixtures
@@ -168,4 +166,4 @@ Task: {{task}}
 ## Resources
 
 - Explore the [Promptype documentation](../../docs/learn) for guides and API usage.
-- Try the [pattern example](../patterns) to learn structural validation.
+- Read the [patterns guide](../../docs/learn/04_compositions_patterns.md) to learn structural validation.

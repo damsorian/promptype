@@ -55,6 +55,8 @@ CLI for generating preview files from your prompts.
 npm install -D promptype-cli
 ```
 
+Requires Node.js 22.18+ (or 23.6+).
+
 **Developer tool for:** Preview generation, fixture testing, documentation.
 
 ---
@@ -152,7 +154,7 @@ Note: Function templates receive a context object with `input` (your validated d
 const composition = createPromptComposition({
   id: 'medical-analysis',
   components: [roleComponent, rulesComponent, taskComponent],
-  pattern: RACE_PATTERN, // Optional: enforce structure
+  pattern: analysisPattern, // Optional: enforce structure (see Patterns below)
   componentWrapper: 'xml', // Optional: wrap with <tags>
   messageRoles: {
     // Optional: multi-message chat
@@ -268,7 +270,7 @@ const final = chain.next({
 
 // Track progress
 console.log(chain.progress);
-// { current: 2, total: 3, percentage: 66.66 }
+// { current: 2, total: 3, percentage: 66.66666666666666 }
 
 console.log(chain.getHistory());
 // Full execution trace with timestamps
@@ -318,7 +320,8 @@ export default new Promptype({
 
 // Access in your code (production)
 const allCompositions = registry.getCompositions();
-const specific = registry.getComposition('medical-diagnosis');
+const entry = registry.getComposition('medical-diagnosis');
+const prompt = entry?.composition.build(data);
 
 // CLI uses same registry for preview generation
 // npx promptype build
@@ -354,9 +357,10 @@ const component = createPromptComponent({
   optimizer: {
     toon: true, // ✅ Enable TOON optimization
   },
-  template: ({ optimized }) => `
+  // Uses the input value when there is nothing to optimize, like an empty array
+  template: `
 Analyze these users:
-${optimized.users}
+{{optimized.users}}
   `,
 });
 
@@ -386,14 +390,24 @@ ${optimized.users}
 
 ```typescript
 import { Agent } from '@mastra/core/agent';
-import { vertex } from '@ai-sdk/google-vertex';
+import { RequestContext } from '@mastra/core/request-context';
 
 const agent = new Agent({
-  name: 'medical-assistant',
-  model: () => vertex('gemini-2.0-flash'),
-  instructions: myPrompt.build(data).asString(),
+  id: 'assistant',
+  name: 'Assistant',
+  model: 'anthropic/claude-sonnet-5-5',
+  // Built on every request, with the values of that request
+  instructions: ({ requestContext }) => myPrompt.build(requestContext.all).asString(),
 });
+
+const requestContext = new RequestContext();
+requestContext.set('role', 'data analyst');
+requestContext.set('task', 'Explain the dataset in the user message');
+
+await agent.generate('Here is my dataset: ...', { requestContext });
 ```
+
+These values become part of the system instructions, and Promptype inserts them without escaping. Set them from trusted code, and keep user text in the messages.
 
 ### LangChain
 
@@ -433,7 +447,7 @@ npm install -D promptype-cli
 
 ```typescript
 import { Promptype } from 'promptype';
-import { medicalDiagnosis, codeReview, simplePrompt } from './prompts';
+import { medicalDiagnosis, codeReview, simplePrompt } from './prompts.ts';
 
 export default new Promptype({
   compositions: [
@@ -497,17 +511,15 @@ All validation powered by Zod with enhanced error messages:
 
 ```typescript
 try {
-  const result = component.render({
-    /* invalid data */
-  });
+  component.render({ time: 'morning' }); // name is missing
 } catch (error) {
   console.error(error.message);
-  // [Promptype] Validation failed for component "greeting"
+  // [Promptype] Validation failed for "Component "greeting" (Personalized greeting)"
+  //
   //   Issue 1:
   //     Path: name
-  //     Problem: Required
+  //     Problem: Invalid input: expected string, received undefined
   //     Code: invalid_type
-  //     💡 Suggestion: Ensure the value matches the expected type 'string'.
 }
 ```
 
