@@ -55,8 +55,8 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.optimized.users).toBeDefined();
-    expect(result.optimized.users).toContain('[2]{id,name,role}');
+    expect(result.optimized['users']).toBeDefined();
+    expect(result.optimized['users']).toContain('[2]{id,name,role}');
     // Exact shape: no token metrics in optimization metadata
     expect(result.metadata).toEqual({ keysOptimized: ['users'] });
   });
@@ -69,7 +69,7 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.optimized.config).toBeDefined();
+    expect(result.optimized['config']).toBeDefined();
     expect(result.metadata.keysOptimized).toEqual(['config']);
   });
 
@@ -101,10 +101,10 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.optimized.users).toBeDefined();
-    expect(result.optimized.config).toBeDefined();
-    expect(result.optimized.name).toBeUndefined();
-    expect(result.optimized.tags).toBeUndefined();
+    expect(result.optimized['users']).toBeDefined();
+    expect(result.optimized['config']).toBeDefined();
+    expect(result.optimized['name']).toBeUndefined();
+    expect(result.optimized['tags']).toBeUndefined();
     expect(result.metadata.keysOptimized).toContain('users');
     expect(result.metadata.keysOptimized).toContain('config');
   });
@@ -208,7 +208,7 @@ describe('optimizeInput', () => {
 
     const result = optimizeInput(input, config);
 
-    expect(result.optimized.data).toBeDefined();
+    expect(result.optimized['data']).toBeDefined();
     expect(result.metadata.keysOptimized).toEqual(['data']);
   });
 });

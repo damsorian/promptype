@@ -28,7 +28,7 @@ describe('buildCommand', () => {
     mockGeneratePreviews.mockResolvedValue({ totalBuilds: 5, totalWarnings: 0, totalFailed: 0 });
 
     // Mock process.exit
-    processExitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: number) => {
+    processExitSpy = vi.spyOn(process, 'exit').mockImplementation((code) => {
       throw new Error(`process.exit: ${code}`);
     });
   });
