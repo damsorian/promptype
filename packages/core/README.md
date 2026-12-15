@@ -1,21 +1,12 @@
 # promptype
 
-Build reusable, validated prompt architectures for production LLM workflows.
-
-Before you start:
-
-- [Repository README](https://github.com/mindtone-ai/promptype/blob/main/README.md)
-- [Learning Docs](https://github.com/mindtone-ai/promptype/tree/main/docs/learn)
-
-## Installation
+Build LLM prompts from typed, reusable components. Each component has a [Zod](https://zod.dev) schema and a template; Promptype validates the input and returns text or chat messages for any provider.
 
 ```bash
 npm install promptype zod
 ```
 
 Requires Node.js 22.12+, TypeScript 5.4+ and Zod 4.6.6+.
-
-## Quick Usage
 
 ```ts
 import { createPromptComponent, createPromptComposition } from 'promptype';
@@ -29,26 +20,36 @@ const role = createPromptComponent({
 
 const task = createPromptComponent({
   key: 'task',
-  schema: z.object({ task: z.string() }),
-  template: 'Task: {{task}}',
+  schema: z.object({ code: z.string().max(5000) }),
+  template: 'Review this code:\n{{code}}',
 });
 
-const prompt = createPromptComposition({
-  id: 'assistant',
+const codeReview = createPromptComposition({
+  id: 'code-review',
   components: [role, task],
-}).build({ role: 'analyst', task: 'review this report' });
+  messageRoles: { role: 'system', task: 'user' },
+});
 
-console.log(prompt.asString());
+const prompt = codeReview.build({ role: 'security engineer', code: 'eval(input)' });
+
+prompt.asMessages();
+// [
+//   { role: 'system', content: 'You are a security engineer.' },
+//   { role: 'user', content: 'Review this code:\neval(input)' },
+// ]
 ```
 
-## Features
+Promptype does not call models, count tokens or escape the values it inserts.
 
-- Prompt components
-- Prompt compositions
-- Composition patterns
-- Prompt chains and chain patterns
-- Registry (`Promptype`)
-- Metadata (composition ID, input data, per-component details)
+## Guides
+
+- [Components](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/components.md): templates, optional text, compact data
+- [Compositions](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/compositions.md): messages, wrappers, shared fields, required structure
+- [Chains](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/chains.md): prompts that use the response of the previous one
+- [Previews](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/previews.md): prompts as text files, with [`promptype-cli`](https://www.npmjs.com/package/promptype-cli)
+- [Integrations](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/integrations.md): OpenAI, Anthropic, LangChain, Mastra
+
+Upgrading from 1.x? See the [changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md).
 
 ## License
 

@@ -165,5 +165,4 @@ Task: {{task}}
 
 ## Resources
 
-- Explore the [Promptype documentation](../../docs/learn) for guides and API usage.
-- Read the [patterns guide](../../docs/learn/04_compositions_patterns.md) to learn structural validation.
+- [Guides](../../README.md#guides)
