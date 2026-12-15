@@ -186,7 +186,7 @@ describe('createPromptComponent', () => {
     expect(component.render({ age: 25 }).content).toBe('Age: 25');
 
     // Invalid data should throw
-    expect(() => component.render({ age: 'invalid' } as { age: number })).toThrow();
+    expect(() => component.render({ age: 'invalid' } as unknown as { age: number })).toThrow();
   });
 
   it('should render template with data', () => {
@@ -719,23 +719,47 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
       expect(result.content).toBe('Name: Test, Description: ');
     });
 
-    it('should render bigint and symbol values as text and function values as empty', () => {
+    it('should render bigint and symbol values as text', () => {
       const component = createPromptComponent({
         key: 'special-values',
         schema: z.object({
           count: z.bigint(),
           marker: z.symbol(),
-          callback: z.custom<() => string>((value) => typeof value === 'function'),
         }),
-        template: 'Count: {{count}}, Marker: {{marker}}, Callback: [{{callback}}]',
+        template: 'Count: {{count}}, Marker: {{marker}}',
       });
 
       const result = component.render({
         count: 10n,
         marker: Symbol('tag'),
-        callback: () => 'secret source',
       });
-      expect(result.content).toBe('Count: 10, Marker: Symbol(tag), Callback: []');
+      expect(result.content).toBe('Count: 10, Marker: Symbol(tag)');
+    });
+
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['a function', () => 'secret source'],
+      ['an object without a JSON form', { toJSON: () => undefined }],
+    ])('should reject a transform that returns %s instead of leaving a blank', (_name, value) => {
+      const schema = z.object({
+        plan: z.string().transform((plan) => (plan === 'none' ? value : plan)),
+      });
+      const component = createPromptComponent({ key: 'plan', schema, template: 'Plan: {{plan}}' });
+
+      expect(component.render({ plan: 'free' }).content).toBe('Plan: free');
+      expect(() => component.render({ plan: 'none' })).toThrow(
+        '[Promptype] Component "plan" cannot convert its input to text.\n' +
+          '> The value of "{{plan}}" has no text form (null, undefined or a function, for example) and would render empty.',
+      );
+    });
+
+    it('should reject a schema field named __proto__', () => {
+      const schema = z.object({ ['__proto__']: z.string() });
+
+      expect(() => createPromptComponent({ key: 'user', schema, template: 'Hi' })).toThrow(
+        'Component "user" has a schema field named "__proto__"',
+      );
     });
 
     it("should render boolean false as 'false' string", () => {
@@ -926,7 +950,7 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
         schema: z.object({ name: z.string() }),
         optimizer: { toon: true },
         template: ({ input, optimized }) => {
-          const opt = optimized.nonExistent;
+          const opt = (optimized as Record<string, string | undefined>)['nonExistent'];
           return opt ? `Optimized: ${opt}` : `Raw: ${input.name}`;
         },
       });

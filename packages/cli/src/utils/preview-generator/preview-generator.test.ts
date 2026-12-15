@@ -26,7 +26,7 @@ function createEntry(id: string, fixtures: Record<string, Record<string, unknown
     composition: {
       id,
       schema: z.object({ field: z.string() }),
-      build: vi.fn(() => ({ asString: () => 'content' })),
+      build: vi.fn(() => ({ asString: (): string => 'content' })),
     },
     fixtures,
   };
@@ -158,8 +158,7 @@ describe('generatePreviews', () => {
     it('should include metadata by default', async () => {
       await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
-      const firstCall = mockWriteFile.mock.calls[0];
-      const content = firstCall[1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
 
       expect(content).toContain('---');
       expect(content).toContain('Composition ID: test-comp');
@@ -169,8 +168,7 @@ describe('generatePreviews', () => {
     it('should skip metadata when metadata=false', async () => {
       await generatePreviews(mockRegistry, { outdir: '.promptype/builds', metadata: false });
 
-      const firstCall = mockWriteFile.mock.calls[0];
-      const content = firstCall[1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
 
       expect(content).not.toContain('---');
       expect(content).not.toContain('Composition ID');
@@ -197,7 +195,7 @@ describe('generatePreviews', () => {
 
       await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
 
       expect(content).toContain('✓ required (required)');
       expect(content).toContain('○ optional (optional)');
@@ -232,7 +230,7 @@ describe('generatePreviews', () => {
 
       await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
 
       expect(content).toContain('✓ name (required)');
       expect(content).toContain('✓ description (optional)');
@@ -257,7 +255,7 @@ describe('generatePreviews', () => {
 
       await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
 
       expect(content).toContain('Composition ID: no-schema');
       expect(content).toContain('Fixture: empty');
@@ -613,7 +611,7 @@ describe('generatePreviews', () => {
       const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
       expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
       expect(content).toContain('✓ simple (required)');
       expect(content).toContain('✓ nested (required)');
     });
@@ -643,7 +641,7 @@ describe('generatePreviews', () => {
       const stats = await generatePreviews(mockRegistry, { outdir: '.promptype/builds' });
 
       expect(stats.totalBuilds).toBe(1);
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
       expect(content).toContain('✓ name (required)');
       expect(content).toContain('✓ tags (required)');
     });
@@ -670,7 +668,7 @@ describe('generatePreviews', () => {
 
       expect(stats.totalBuilds).toBe(1);
       expect(mockWriteFile).toHaveBeenCalled();
-      const content = mockWriteFile.mock.calls[0][1] as string;
+      const content = mockWriteFile.mock.calls[0]?.[1] as string;
       // Empty content should still have metadata header
       expect(content).toContain('---');
       expect(content).toContain('Composition ID: empty-render');

@@ -713,9 +713,7 @@ describe('createPromptComposition', () => {
     expect(text).toContain('help users');
 
     // Check metadata has 2 components
-    expect(prompt.metadata.components).toHaveLength(2);
-    expect(prompt.metadata.components[0].key).toBe('role');
-    expect(prompt.metadata.components[1].key).toBe('task');
+    expect(prompt.metadata.components.map((component) => component.key)).toEqual(['role', 'task']);
   });
 
   it('should validate input data', () => {
@@ -737,7 +735,7 @@ describe('createPromptComposition', () => {
       composition.build({
         role: 'assistant',
         // Missing task
-      });
+      } as { role: string; task: string });
     }).toThrow();
   });
 
@@ -751,7 +749,7 @@ describe('createPromptComposition', () => {
       composition.build({
         role: 'assistant',
         // Missing task
-      });
+      } as { role: string; task: string });
     }).toThrow();
   });
 
@@ -765,7 +763,7 @@ describe('createPromptComposition', () => {
       composition.build({
         role: 'assistant',
         // Missing task
-      });
+      } as { role: string; task: string });
     }).toThrow();
   });
 
@@ -777,9 +775,9 @@ describe('createPromptComposition', () => {
 
     const schema = composition.schema;
 
-    expect(schema.shape.role).toBeDefined();
+    expect(schema.shape['role']).toBeDefined();
 
-    expect(schema.shape.task).toBeDefined();
+    expect(schema.shape['task']).toBeDefined();
   });
 
   it('should augment schema when provided', () => {
@@ -791,9 +789,9 @@ describe('createPromptComposition', () => {
 
     const schema = composition.schema;
 
-    expect(schema.shape.role).toBeDefined();
+    expect(schema.shape['role']).toBeDefined();
 
-    expect(schema.shape.extra).toBeDefined();
+    expect(schema.shape['extra']).toBeDefined();
   });
 
   it('should create asMessages with default mapping', () => {
@@ -809,9 +807,9 @@ describe('createPromptComposition', () => {
 
     const messages = prompt.asMessages();
     expect(messages).toHaveLength(1);
-    expect(messages[0].role).toBe('system');
-    expect(messages[0].content).toContain('assistant');
-    expect(messages[0].content).toContain('help users');
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('assistant');
+    expect(messages[0]?.content).toContain('help users');
   });
 
   it('should create asMessages with custom messageRoles', () => {
@@ -831,10 +829,10 @@ describe('createPromptComposition', () => {
 
     const messages = prompt.asMessages();
     expect(messages).toHaveLength(2);
-    expect(messages[0].role).toBe('system');
-    expect(messages[0].content).toContain('assistant');
-    expect(messages[1].role).toBe('user');
-    expect(messages[1].content).toContain('help users');
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('assistant');
+    expect(messages[1]?.role).toBe('user');
+    expect(messages[1]?.content).toContain('help users');
   });
 
   it('should filter unmapped components in messageRoles', () => {
@@ -855,8 +853,8 @@ describe('createPromptComposition', () => {
 
     const messages = prompt.asMessages();
     expect(messages).toHaveLength(1);
-    expect(messages[0].role).toBe('system');
-    expect(messages[0].content).toContain('assistant');
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('assistant');
   });
 
   it('should validate with composition pattern', () => {

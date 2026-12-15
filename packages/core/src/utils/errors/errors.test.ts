@@ -19,7 +19,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('expected string, received number');
       expect(formatted).toContain('expected number, received string');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -37,7 +37,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('required');
       expect(formatted).toContain('expected string, received undefined');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -57,7 +57,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Unrecognized key');
       expect(formatted).toContain('validKey');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -71,7 +71,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Too small');
       expect(formatted).toContain('Code: too_small');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -85,7 +85,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Too big');
       expect(formatted).toContain('Code: too_big');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -99,7 +99,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('email');
       expect(formatted).toContain('Code: invalid_format');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -113,7 +113,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Custom error');
       expect(formatted).toContain('Code: custom');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -126,7 +126,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Validation failed');
       expect(formatted).toBeDefined();
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -143,7 +143,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Validation failed');
       expect(formatted).toContain('field');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -161,7 +161,7 @@ describe('formatValidationError', () => {
       // Should not crash when suggestion is null
       expect(formatted).toBeDefined();
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -174,7 +174,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Validation failed');
       expect(formatted).toContain('extraKey');
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -189,7 +189,7 @@ describe('formatValidationError', () => {
       expect(formatted).toContain('Invalid input');
       expect(formatted).toBeDefined();
     } else {
-      fail('Expected validation to fail');
+      expect.unreachable('Expected validation to fail');
     }
   });
 
@@ -204,7 +204,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('string');
         expect(formatted).toContain('number');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
 
@@ -217,6 +217,16 @@ describe('formatValidationError', () => {
       expect(formatted).not.toMatch(/[\u001b\u009b\u007f\u202e]/);
       expect(formatted).not.toContain('\n[Promptype] fake');
       expect(formatted).toContain('x\\u{a}[Promptype] fake\\u{1b}[31m\\u{9b}\\u{7f}\\u{202e}');
+    });
+
+    it('should not split a character when it shortens a key, and show unpaired halves', () => {
+      const longKey = z.strictObject({}).safeParse({ ['k'.repeat(480) + '😀'.repeat(20)]: 1 });
+      const halfKey = z.strictObject({}).safeParse({ 'a\ud83d': 1 });
+
+      const shortText = formatValidationError(longKey.error as z.ZodError);
+      expect(shortText).toContain('…');
+      expect(shortText).not.toMatch(/\p{Cs}|\\u\{/u);
+      expect(formatValidationError(halfKey.error as z.ZodError)).toContain('a\\u{d83d}');
     });
 
     it('should list the problems of each union option', () => {
@@ -255,7 +265,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('Path: <root>');
         expect(formatted).toContain('number');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
 
@@ -280,7 +290,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('age');
         expect(formatted).toContain('email');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
 
@@ -293,7 +303,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('[Promptype] Validation failed for config:apiKey');
         expect(formatted).toContain('Path: <root>');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
 
@@ -316,7 +326,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('Path: user.profile.settings.theme');
         expect(formatted).toContain('string');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
 
@@ -359,7 +369,7 @@ describe('formatValidationError', () => {
         expect(formatted).toContain('Issue 11:');
         expect(formatted).toContain('Issue 12:');
       } else {
-        fail('Expected validation to fail');
+        expect.unreachable('Expected validation to fail');
       }
     });
   });

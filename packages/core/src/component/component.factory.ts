@@ -54,6 +54,20 @@ function validateComponentKey(key: unknown): void {
 }
 
 /**
+ * Rejects a schema field named `__proto__`: JavaScript reads it as the prototype of the
+ * object instead of a value, so it would never reach the template.
+ * @internal
+ */
+function _validateFieldNames(componentKey: string, schema: ZodObject<ZodRawShape>): void {
+  if (Object.hasOwn(schema.shape, '__proto__')) {
+    throw new Error(
+      `[Promptype] Component "${componentKey}" has a schema field named "__proto__", which JavaScript reserves.\n` +
+        `> Rename the field.`,
+    );
+  }
+}
+
+/**
  * Matches `{{key}}`, `{{input.key}}` and `{{optimized.key}}` placeholders.
  * Group 1 is the optional prefix, group 2 the schema key.
  * @internal
@@ -65,18 +79,16 @@ const INVALID_PROBE = Symbol('invalid');
 
 /**
  * Converts a validated input value to prompt text.
- * Dates use the ISO format and other objects JSON; functions have no meaningful text form.
+ * Dates use the ISO format and other objects JSON. `null`, `undefined` and functions have no
+ * text form, and return `undefined`.
  * @internal
  */
-function _formatValue(value: unknown): string {
-  if (value == null) {
-    return '';
-  }
+function _formatValue(value: unknown): string | undefined {
   if (value instanceof Date) {
     return value.toISOString();
   }
-  if (typeof value === 'object') {
-    return serializeToJson(value) ?? '';
+  if (typeof value === 'object' && value !== null) {
+    return serializeToJson(value);
   }
   if (
     typeof value === 'string' ||
@@ -89,7 +101,7 @@ function _formatValue(value: unknown): string {
   if (typeof value === 'symbol') {
     return value.toString();
   }
-  return '';
+  return undefined;
 }
 
 /**
@@ -170,6 +182,8 @@ function _validatePlaceholders(
  * Renders a string template in a single pass: each placeholder is replaced once,
  * and values are inserted literally (a value containing `{{key}}` or `$&` stays as is).
  * `{{optimized.key}}` falls back to the input value when the optimizer did not optimize `key`.
+ *
+ * @throws {Error} When a value has no text form, for example a transform that returns `null`
  * @internal
  */
 function _renderSimpleTemplate(
@@ -179,9 +193,15 @@ function _renderSimpleTemplate(
 ): string {
   return template.replace(
     PLACEHOLDER_PATTERN,
-    (_placeholder: string, prefix: string | undefined, fieldKey: string) => {
+    (placeholder: string, prefix: string | undefined, fieldKey: string) => {
       const optimizedValue = prefix === 'optimized' ? optimized[fieldKey] : undefined;
-      return optimizedValue ?? _formatValue(data[fieldKey]);
+      const text = optimizedValue ?? _formatValue(data[fieldKey]);
+      if (text === undefined) {
+        throw new Error(
+          `The value of "${placeholder}" has no text form (null, undefined or a function, for example) and would render empty.`,
+        );
+      }
+      return text;
     },
   );
 }
@@ -222,6 +242,7 @@ function _convertToText<T>(componentKey: string, convert: () => T): T {
  *
  * @throws {Error} When component key format is invalid (must match /^[a-z][a-z0-9-_]*$/i)
  * @throws {Error} When the config has an unknown option (e.g. a removed or misspelled one)
+ * @throws {Error} When the schema has a field named `__proto__`
  * @throws {Error} When the template is missing, or a placeholder of a string template is not valid
  * @throws {Error} When the optimizer options are not valid
  *
@@ -269,6 +290,8 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
     optimizer,
     description,
   } = config;
+
+  _validateFieldNames(key, schema);
 
   if (typeof template === 'string') {
     _validatePlaceholders(key, template, schema);

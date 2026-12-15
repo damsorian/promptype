@@ -27,7 +27,7 @@ Use `render()` to test a component. In your application, build the whole [compos
 - An optional field without a default, or a field that accepts `null` (`z.any()` and `z.unknown()` do): they would leave a blank.
 - Any other `{{` or `}}`.
 
-Values are inserted as they are. Dates use the ISO format, and other objects use JSON. An empty string leaves a blank; reject it with `.min(1)`.
+Values are inserted as they are. Dates use the ISO format, and other objects use JSON. An empty string leaves a blank; reject it with `.min(1)`. `render()` and `build()` throw when a value is `null`, `undefined` or a function, for example after a transform.
 
 ## Function templates
 

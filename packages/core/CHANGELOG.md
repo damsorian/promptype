@@ -23,6 +23,15 @@
   - In function templates, write `optimized.users ?? JSON.stringify(input.users)`.
   - Update code that compares the text of validation errors; read `error.cause` instead.
 
+- df7f03f: Reject values that would leave a blank in the prompt.
+
+  - A `{{placeholder}}` throws when its value is `null`, `undefined`, a function or an object without a JSON form, for example because a `.transform()` returned it. Before, it rendered empty.
+  - A component rejects a schema field named `__proto__`, which could not reach the template.
+  - A pattern rejects a component whose key is not a string.
+  - Long validation messages no longer cut an emoji in two, and show unpaired surrogates as `\u{…}`.
+
+  **Migration:** return text from the transform (`value ?? 'none'`), or use a function template to omit the text.
+
 - 12b2a74: Remove chains. Promptype builds prompts; your code or your framework runs the steps.
 
   - Removed `createPromptChain`, `createChainPattern` and `PREBUILT_CHAIN_PATTERNS`.
@@ -155,7 +164,7 @@
   - Requires Zod 4.6.6 or later. Earlier versions have a known vulnerability (GHSA-mrhx-c7xc-m3w5).
   - `@toon-format/toon` 4.4 writes arrays whose nested objects have the same keys as a table, for example `[2]{id,p{a}}:`. Before, each item took several lines. Other output is unchanged.
   - `OptimizerConfig.toon` accepts TOON 4 `EncodeOptions`: `delimiter`, `indentSize` and `replacer`. The `keyFolding` option no longer exists, and `indent` is deprecated in favor of `indentSize`.
-  - Function values in string templates render as an empty string instead of the function's source code.
+  - Function values in string templates throw instead of printing the function's source code.
   - Removed the `tslib` dependency and the source maps, which pointed to files that were not published. The package includes its license.
 
   **Migration:** update Node.js and Zod, remove `keyFolding`, and update snapshots of prompts that use TOON with nested objects.

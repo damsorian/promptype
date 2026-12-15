@@ -82,7 +82,7 @@ function* generateCandidates(
   depth: number,
   budget: Budget,
 ): Generator {
-  const { shape, options, values, element, minLength, maxLength, minValue, maxValue, def } = schema;
+  const { shape, options, values, element, minLength, maxLength, def } = schema;
   const text = `{{${fieldName}}}`;
   const nested = (child: unknown): unknown =>
     findPlaceholder(fieldName, child, depth + 1, budget).value;
@@ -129,7 +129,9 @@ function* generateCandidates(
 
   yield* SAMPLES;
 
-  for (const limit of [minValue, maxValue]) {
+  // Limits such as .min(5) or .gt(5n)
+  for (const check of def?.checks ?? []) {
+    const limit = check._zod?.def?.value;
     if (typeof limit === 'number') {
       yield limit;
       yield limit + 1;
