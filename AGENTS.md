@@ -29,7 +29,7 @@ docs/
 npm run build # tsc
 npm run lint # eslint
 npm run test # vitest
-npm run validate # build + lint + test (pre-commit hook; install once with `npx simple-git-hooks`)
+npm run validate # build + lint + test
 npm run validate:ci # validate with strict lint and CLI cases (what CI runs)
 npm run test -w packages/core # run tests for a specific package
 npm run changeset # add a changeset when a published package changes

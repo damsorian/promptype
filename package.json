@@ -25,11 +25,7 @@
     "pack": "npm run pack --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "clean:npm": "rm -rf node_modules */*/node_modules package-lock.json */*/package-lock.json",
-    "clean:all": "npm run clean && npm run clean:npm",
-    "prepare": "npx simple-git-hooks"
-  },
-  "simple-git-hooks": {
-    "pre-commit": "npm run validate"
+    "clean:all": "npm run clean && npm run clean:npm"
   },
   "keywords": [
     "prompt-engineering",
@@ -63,7 +59,6 @@
     "eslint-plugin-prettier": "5.5.7",
     "globals": "17.15.0",
     "prettier": "3.10.2",
-    "simple-git-hooks": "2.14.0",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
     "vitest": "4.1.12"
@@ -71,8 +66,7 @@
   "lavamoat": {
     "allowScripts": {
       "vitest>vite>tsx>esbuild#0.28.1": false,
-      "@lavamoat/preinstall-always-fail#3.0.2": false,
-      "simple-git-hooks#2.14.0": false
+      "@lavamoat/preinstall-always-fail#3.0.2": false
     }
   }
 }
