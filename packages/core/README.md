@@ -39,7 +39,7 @@ prompt.asMessages();
 // ]
 ```
 
-Promptype does not call models, count tokens or escape the values it inserts.
+Promptype builds the prompt. Your code, or a framework such as Mastra or LangChain, calls the model. Promptype does not count tokens or escape the values it inserts.
 
 ## Guides
 
