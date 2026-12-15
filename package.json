@@ -19,6 +19,9 @@
     "lint:ci": "npm run lint:ci --workspaces --if-present",
     "validate": "npm run build && npm run lint && npm run test",
     "validate:ci": "npm run build && npm run lint:ci && npm run test && npm run cli:cases",
+    "changeset": "changeset",
+    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
+    "release": "npm run validate:ci && changeset publish",
     "pack": "npm run pack --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "clean:npm": "rm -rf node_modules */*/node_modules package-lock.json */*/package-lock.json",
@@ -50,6 +53,7 @@
     "url": "https://github.com/mindtone-ai/promptype/issues"
   },
   "devDependencies": {
+    "@changesets/cli": "3.1.0",
     "@lavamoat/allow-scripts": "5.1.0",
     "@lavamoat/preinstall-always-fail": "3.0.0",
     "@types/node": "25.3.2",

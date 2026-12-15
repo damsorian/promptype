@@ -36,3 +36,4 @@ code or diagram
 2. [ ] Added Unit Tests
 3. [ ] Updated /docs and README
 4. [ ] Documented Breaking Changes
+5. [ ] Added a changeset (`npm run changeset`) if a published package changed
