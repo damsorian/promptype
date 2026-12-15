@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPromptComponent, createPromptComposition, Promptype } from 'promptype';
 import { z } from 'zod';
 import { generatePreviews } from './preview-generator';
 import { logger } from '../logger/index.js';
+import { UserError } from '../user-error/index.js';
 import type { Mocked } from 'vitest';
 
 vi.mock('../logger/index.js');
@@ -119,5 +120,16 @@ describe('generatePreviews with the core package', () => {
     await expect(build({ broken: null as never })).rejects.toThrow(
       'Fixture "broken" of composition "invite" must be an object',
     );
+  });
+
+  it('should explain that the output directory cannot be created', async () => {
+    const file = join(outdir, 'file');
+    await writeFile(file, '');
+    const registry = new Promptype({ compositions: [composition] });
+
+    const result = generatePreviews(registry, { outdir: file });
+
+    await expect(result).rejects.toThrow(UserError);
+    await expect(result).rejects.toThrow(`Cannot create the output directory: ${file}`);
   });
 });
