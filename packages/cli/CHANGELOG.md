@@ -1,5 +1,11 @@
 # Changelog — promptype-cli
 
+## 2.0.1
+
+### Patch Changes
+
+- f9131a7: Rewrite the package README with badges, features and links to the numbered guides.
+
 ## 2.0.0
 
 ### Major Changes
