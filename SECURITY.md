@@ -6,7 +6,7 @@ Security fixes are released for the latest major version of `promptype` and `pro
 
 ## Report a Vulnerability
 
-Don't open a public issue. Report it privately on GitHub: open the [Security tab](https://github.com/mindtone-ai/promptype/security) and choose **Report a vulnerability**. Include the version, the impact and the steps to reproduce it.
+Don't open a public issue. Report it privately on GitHub: open the [Security tab](https://github.com/damsorian/promptype/security) and choose **Report a vulnerability**. Include the version, the impact and the steps to reproduce it.
 
 ## Scope
 

@@ -44,11 +44,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mindtone-ai/promptype.git"
+    "url": "https://github.com/damsorian/promptype.git"
   },
-  "homepage": "https://github.com/mindtone-ai/promptype#readme",
+  "homepage": "https://github.com/damsorian/promptype#readme",
   "bugs": {
-    "url": "https://github.com/mindtone-ai/promptype/issues"
+    "url": "https://github.com/damsorian/promptype/issues"
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",

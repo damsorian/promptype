@@ -1,8 +1,8 @@
 # 👀 promptype-cli
 
 [![npm version](https://img.shields.io/npm/v/promptype-cli.svg)](https://www.npmjs.com/package/promptype-cli)
-[![CI](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/mindtone-ai/promptype/blob/main/LICENSE)
+[![CI](https://github.com/damsorian/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/damsorian/promptype/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/damsorian/promptype/blob/main/LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%5E22.18.0%20%7C%7C%20%3E%3D23.6.0-brightgreen.svg)](https://nodejs.org/)
 
 > **See what the model will read, before it reads it.**
@@ -69,7 +69,7 @@ Commit the previews. When someone edits a component, the pull request shows the 
 
 The command runs your config file and its imports. Don't run it on code you don't trust.
 
-For incomplete data, CI and exit codes, see the [guides](https://github.com/mindtone-ai/promptype/tree/main/docs/learn).
+For incomplete data, CI and exit codes, see the [guides](https://github.com/damsorian/promptype/tree/main/docs/learn).
 
 ---
 

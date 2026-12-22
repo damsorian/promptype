@@ -62,7 +62,7 @@ Push only the new tags, not `--tags`, so stray local tags stay private. Don't pa
 
 **3. GitHub release**
 
-Create one release per tag at `https://github.com/mindtone-ai/promptype/releases/new`, using `.github/release_template.md`.
+Create one release per tag at `https://github.com/damsorian/promptype/releases/new`, using `.github/release_template.md`.
 
 - Title: `Promptype Core v2.0.0` or `Promptype CLI v2.0.0`
 - Tag: `promptype@2.0.0` or `promptype-cli@2.0.0`
