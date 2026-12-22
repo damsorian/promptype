@@ -53,6 +53,6 @@ npm install [package]@[version]
 ## Links
 
 - [README (General)](https://github.com/mindtone-ai/promptype#readme)
-- [Guides](https://github.com/mindtone-ai/promptype#guides)
+- [Guides](https://github.com/mindtone-ai/promptype/tree/main/docs/learn)
 - [Core Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md)
 - [CLI Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/cli/CHANGELOG.md)
