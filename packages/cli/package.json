@@ -1,6 +1,6 @@
 {
   "name": "promptype-cli",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Write the final text of your Promptype prompts to files, to review them in pull requests",
   "type": "module",
   "bin": {
@@ -51,7 +51,7 @@
     "commander": "^15.1.0"
   },
   "devDependencies": {
-    "promptype": "2.0.1",
+    "promptype": "2.0.2",
     "tsx": "4.23.15"
   }
 }

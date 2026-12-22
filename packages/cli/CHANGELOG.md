@@ -1,5 +1,12 @@
 # Changelog — promptype-cli
 
+## 2.0.2
+
+### Patch Changes
+
+- 67d21b9: Show the Promptype logo in the banner of `promptype build`.
+- a5d2602: Update the repository links: the project moved to `damsorian/promptype`.
+
 ## 2.0.1
 
 ### Patch Changes

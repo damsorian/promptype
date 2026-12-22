@@ -1,6 +1,6 @@
 {
   "name": "promptype",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Build LLM prompts from typed, reusable components",
   "type": "module",
   "main": "dist/index.js",
