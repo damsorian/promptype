@@ -1,5 +1,11 @@
 # Changelog — promptype
 
+## 2.0.2
+
+### Patch Changes
+
+- a5d2602: Update the repository links: the project moved to `damsorian/promptype`.
+
 ## 2.0.1
 
 ### Patch Changes
