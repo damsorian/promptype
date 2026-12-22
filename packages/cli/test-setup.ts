@@ -10,8 +10,9 @@ vi.mock('chalk', () => ({
     yellow: (str: string) => str,
     red: (str: string) => str,
     gray: (str: string) => str,
-    bold: {
+    cyan: (str: string) => str,
+    bold: Object.assign((str: string) => str, {
       cyan: (str: string) => str,
-    },
+    }),
   },
 }));
