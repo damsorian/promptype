@@ -1,5 +1,5 @@
 /**
- * Promptype - A powerful and type-safe prompt engineering framework.
+ * Promptype - Build LLM prompts from reusable components.
  *
  * This file serves as the main entry point to the library, exporting
  * all the public-facing APIs for creating and managing prompts.

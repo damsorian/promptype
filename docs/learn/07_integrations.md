@@ -1,4 +1,4 @@
-# Integrations
+# 🔌 Integrations
 
 Promptype returns strings and `{ role, content }` messages, so it needs no adapter. The examples use this composition:
 
@@ -26,7 +26,9 @@ const assistant = createPromptComposition({
 const prompt = assistant.build({ role: 'data analyst', task: 'Explain the trend' });
 ```
 
-Keep user text in `user` messages; see [Untrusted input](compositions.md#untrusted-input).
+Promptype inserts values without escaping, so keep user text in `user` messages, not in `system`.
+
+---
 
 ## OpenAI
 
@@ -40,6 +42,8 @@ await openai.chat.completions.create({
   messages: prompt.asMessages(),
 });
 ```
+
+---
 
 ## Anthropic
 
@@ -62,6 +66,8 @@ await anthropic.messages.create({
 });
 ```
 
+---
+
 ## LangChain
 
 ```ts
@@ -71,6 +77,8 @@ const model = new ChatOpenAI({ model: 'gpt-4o' });
 
 await model.invoke(prompt.asMessages().map(({ role, content }) => ({ type: role, content })));
 ```
+
+---
 
 ## Mastra
 
@@ -106,3 +114,9 @@ await agent.generate('Explain the trend', { requestContext });
 ```
 
 Set the request context from your own code. These values become system instructions.
+
+---
+
+## 📊 Tokens and Cost
+
+Promptype does not measure tokens or cost. Read the usage in the response of your provider, or in the observability of your framework.

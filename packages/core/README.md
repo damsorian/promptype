@@ -1,12 +1,29 @@
-# promptype
+# ✨ promptype
 
-Build LLM prompts from typed, reusable components. Each component has a [Zod](https://zod.dev) schema and a template; Promptype validates the input and returns text or chat messages for any provider.
+[![npm version](https://img.shields.io/npm/v/promptype.svg)](https://www.npmjs.com/package/promptype)
+[![CI](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/mindtone-ai/promptype/blob/main/LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.4%2B-blue.svg)](https://www.typescriptlang.org/)
+
+> **Build LLM prompts from reusable components.**
+> A TypeScript framework to write each part once, reuse it across hundreds of prompts, and check it before the model reads it.
+
+---
+
+## 📦 Install
 
 ```bash
 npm install promptype zod
 ```
 
 Requires Node.js 22.12+, TypeScript 5.4+ and Zod 4.6.6+.
+
+---
+
+## 🚀 Quick Start
+
+A component is a [Zod](https://zod.dev) schema and a template. A composition joins components into a prompt:
 
 ```ts
 import { createPromptComponent, createPromptComposition } from 'promptype';
@@ -39,18 +56,31 @@ prompt.asMessages();
 // ]
 ```
 
-Promptype builds the prompt. Your code, or a framework such as Mastra or LangChain, calls the model. Promptype does not count tokens or escape the values it inserts.
+Promptype returns the prompt. Your code, or a framework such as Mastra or LangChain, calls the model.
 
-## Guides
+---
 
-- [Components](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/components.md): templates, optional text, compact data
-- [Compositions](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/compositions.md): messages, wrappers, shared fields, required structure
-- [Multi-step prompts](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/multi-step-prompts.md): prompts that use the response of the previous one
-- [Previews](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/previews.md): prompts as text files, with [`promptype-cli`](https://www.npmjs.com/package/promptype-cli)
-- [Integrations](https://github.com/mindtone-ai/promptype/blob/main/docs/learn/integrations.md): OpenAI, Anthropic, LangChain, Mastra
+## 🧩 What's Inside
 
-Upgrading from 1.x? See the [changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md).
+- ✅ **Components**: a typed schema and a template, reused across prompts
+- ✅ **Compositions**: input type inferred from the components, output as text or chat messages
+- ✅ **Patterns**: the sections a prompt must have, with RACE, CO-STAR, RISEN and others built in
+- ✅ **Registry**: all your prompts in one place
+- ✅ **Compact data**: arrays of objects in [TOON](https://github.com/toon-format/toon)
+- ✅ **Previews**: the final text of each prompt in a file, with [`promptype-cli`](https://www.npmjs.com/package/promptype-cli)
 
-## License
+Promptype does not count tokens or escape the values it inserts.
+
+---
+
+## 📚 Learn More
+
+- [README](https://github.com/mindtone-ai/promptype#readme): every feature, with examples
+- [Guides](https://github.com/mindtone-ai/promptype/tree/main/docs/learn): one topic each, in reading order
+- [Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md): how to upgrade from 1.x
+
+---
+
+## 📄 License
 
 Apache-2.0

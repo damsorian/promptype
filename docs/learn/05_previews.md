@@ -1,4 +1,4 @@
-# Previews
+# 👀 Previews
 
 `promptype-cli` writes the final text of each prompt to a file. Commit the files to see in a pull request how a change affects your prompts.
 
@@ -8,7 +8,9 @@ npm install -D promptype-cli
 
 Requires Node.js 22.18+ (or 23.6+).
 
-## Configure
+---
+
+## ⚙️ Configure
 
 List your compositions in `promptype.config.ts`. Fixtures are example inputs, and each one produces a file.
 
@@ -42,7 +44,9 @@ export default new Promptype({
 
 Node.js loads the file directly: import your own files with their extension (`./prompts.ts`), import types with `import type`, and avoid `enum`. If `tsc` checks this file, set `allowImportingTsExtensions`.
 
-## Build
+---
+
+## 🛠️ Build
 
 ```bash
 npx promptype build
@@ -74,7 +78,9 @@ Missing fields get a placeholder: `{{field}}` for text, or a sample value for ot
 
 **Use a directory only for previews.** The build deletes any `<composition id>_*.txt` in it that no fixture generates, except with `--fixture` or `--no-clean`.
 
-## In CI
+---
+
+## ✅ In CI
 
 Fail the build when the committed previews are out of date:
 
@@ -85,13 +91,3 @@ npx promptype build && test -z "$(git status --porcelain .promptype/builds)"
 The command exits with code `1` when the config, an option or a fixture value is invalid, or when a prompt with complete data does not build. A fixture with missing fields only prints a warning.
 
 The command runs your config file and its imports. Don't run it on code you don't trust.
-
-## Use the registry in your application
-
-The same `Promptype` object finds compositions by id. The input of `build()` is not typed there, so prefer importing the composition when you can.
-
-```ts
-const registry = new Promptype({ compositions: [greeting] });
-
-registry.getComposition('greeting')?.composition.build({ name: 'Alice', plan: 'free' });
-```

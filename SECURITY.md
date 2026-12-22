@@ -10,5 +10,5 @@ Don't open a public issue. Report it privately on GitHub: open the [Security tab
 
 ## Scope
 
-- Promptype inserts values into prompts without escaping them. Prompt injection through a value that your application passes as input is not a vulnerability of Promptype; see [Untrusted input](docs/learn/compositions.md#untrusted-input).
+- Promptype inserts values into prompts without escaping them. Prompt injection through a value that your application passes as input is not a vulnerability of Promptype; see [Untrusted Input](docs/learn/02_compositions.md#-untrusted-input).
 - `promptype build` runs your `promptype.config.ts`. Running it in an untrusted repository is out of scope.

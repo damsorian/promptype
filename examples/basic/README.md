@@ -165,4 +165,4 @@ Task: {{task}}
 
 ## Resources
 
-- [Guides](../../README.md#guides)
+- [Guides](../../docs/learn)
