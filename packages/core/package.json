@@ -49,12 +49,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mindtone-ai/promptype.git",
+    "url": "git+https://github.com/damsorian/promptype.git",
     "directory": "packages/core"
   },
-  "homepage": "https://github.com/mindtone-ai/promptype#readme",
+  "homepage": "https://github.com/damsorian/promptype#readme",
   "bugs": {
-    "url": "https://github.com/mindtone-ai/promptype/issues"
+    "url": "https://github.com/damsorian/promptype/issues"
   },
   "peerDependencies": {
     "zod": "^4.6.6"

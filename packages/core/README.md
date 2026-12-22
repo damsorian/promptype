@@ -1,8 +1,8 @@
 # ✨ promptype
 
 [![npm version](https://img.shields.io/npm/v/promptype.svg)](https://www.npmjs.com/package/promptype)
-[![CI](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/mindtone-ai/promptype/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/mindtone-ai/promptype/blob/main/LICENSE)
+[![CI](https://github.com/damsorian/promptype/actions/workflows/ci.yml/badge.svg)](https://github.com/damsorian/promptype/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/damsorian/promptype/blob/main/LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4%2B-blue.svg)](https://www.typescriptlang.org/)
 
@@ -75,9 +75,9 @@ Promptype does not count tokens or escape the values it inserts.
 
 ## 📚 Learn More
 
-- [README](https://github.com/mindtone-ai/promptype#readme): every feature, with examples
-- [Guides](https://github.com/mindtone-ai/promptype/tree/main/docs/learn): one topic each, in reading order
-- [Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md): how to upgrade from 1.x
+- [README](https://github.com/damsorian/promptype#readme): every feature, with examples
+- [Guides](https://github.com/damsorian/promptype/tree/main/docs/learn): one topic each, in reading order
+- [Changelog](https://github.com/damsorian/promptype/blob/main/packages/core/CHANGELOG.md): how to upgrade from 1.x
 
 ---
 

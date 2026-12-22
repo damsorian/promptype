@@ -52,7 +52,7 @@ npm install [package]@[version]
 
 ## Links
 
-- [README (General)](https://github.com/mindtone-ai/promptype#readme)
-- [Guides](https://github.com/mindtone-ai/promptype/tree/main/docs/learn)
-- [Core Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/core/CHANGELOG.md)
-- [CLI Changelog](https://github.com/mindtone-ai/promptype/blob/main/packages/cli/CHANGELOG.md)
+- [README (General)](https://github.com/damsorian/promptype#readme)
+- [Guides](https://github.com/damsorian/promptype/tree/main/docs/learn)
+- [Core Changelog](https://github.com/damsorian/promptype/blob/main/packages/core/CHANGELOG.md)
+- [CLI Changelog](https://github.com/damsorian/promptype/blob/main/packages/cli/CHANGELOG.md)
