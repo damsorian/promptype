@@ -47,12 +47,18 @@ describe('logger', () => {
       expect(logged()).toEqual(['═'.repeat(51)]);
     });
 
-    it('should log the banner between separators', () => {
+    it('should log the logo as the banner', () => {
       logger.banner();
 
-      const [banner] = logged() as [string];
-      expect(banner.startsWith(`\n${'═'.repeat(51)}\n`)).toBe(true);
-      expect(banner).toContain('█▀█ █▀█ █▀█ █▀▄▀█');
+      expect(logged()).toEqual([
+        [
+          '',
+          '  █▀█ █▀█ █▀█ █▀▄▀█ █▀█ ▀█▀ ▀▄▀ █▀█ █▀▀',
+          '  █▀▀ █▀▄ █▄█ █ ▀ █ █▀▀  █   █  █▀▀ ██▄',
+          '  ━━━━━━━━━━━━━━━━━━━━━━━━━  C   L   I',
+          '                        ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔',
+        ].join('\n'),
+      ]);
     });
 
     it('should log an error message on stderr, not stdout', () => {

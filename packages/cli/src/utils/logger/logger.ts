@@ -9,12 +9,23 @@ import { stripControlCharacters } from '../strip-control-characters/index.js';
 
 const SEPARATOR = '═══════════════════════════════════════════════════';
 
-const BANNER = `
-${SEPARATOR}
+/**
+ * The Promptype logo: "PROMPT" and "TYPE" share the T, which both lines underline.
+ * It uses the text color of the terminal, so it reads well on light and dark themes.
+ */
+function getBanner(): string {
+  const text = chalk.bold;
+  const accent = chalk.bold.cyan;
+  const shared = chalk.cyan;
 
-  █▀█ █▀█ █▀█ █▀▄▀█ █▀█ ▀█▀ ▀▄▀ █▀█ █▀▀   █▀▀ █   █
-  █▀▀ █▀▄ █▄█ █ ▀ █ █▀▀  █   █  █▀▀ ██▄   █▄▄ █▄▄ █
-`;
+  return [
+    '',
+    `  ${text('█▀█ █▀█ █▀█ █▀▄▀█ █▀█')} ${shared('▀█▀')} ${accent('▀▄▀ █▀█ █▀▀')}`,
+    `  ${text('█▀▀ █▀▄ █▄█ █ ▀ █ █▀▀')} ${shared(' █ ')} ${accent(' █  █▀▀ ██▄')}`,
+    `  ${text('━━━━━━━━━━━━━━━━━━━━━━━━━  C   L   I')}`,
+    `                        ${accent('▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔')}`,
+  ].join('\n');
+}
 
 /**
  * The stack without its first lines, which repeat the message.
@@ -36,10 +47,10 @@ function isExplained(error: Error): boolean {
  */
 export const logger = {
   /**
-   * Log banner with styled ASCII art.
+   * Log the banner with the Promptype logo.
    */
   banner(): void {
-    console.log(chalk.bold.cyan(BANNER));
+    console.log(getBanner());
   },
 
   /**
