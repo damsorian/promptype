@@ -26,14 +26,14 @@ List your compositions, with example data, in `promptype.config.ts`:
 
 ```ts
 import { Promptype } from 'promptype';
-import { codeReview } from './prompts.ts';
+import { refundsAgent } from './prompts.ts';
 
 export default new Promptype({
   compositions: [
     {
-      composition: codeReview,
+      composition: refundsAgent,
       fixtures: {
-        security: { role: 'security engineer', code: 'eval(input)' },
+        pro: { plan: 'pro', openOrders: 2 },
       },
     },
   ],
@@ -42,16 +42,16 @@ export default new Promptype({
 
 ```bash
 npx promptype build
-# writes .promptype/builds/code-review_security.txt
+# writes .promptype/builds/refunds-agent_pro.txt
 ```
 
 Commit the previews. When someone edits a component, the pull request shows the change in every prompt that uses it:
 
 ```diff
- You are a security engineer.
--Review this code:
-+Review this code. Report only what an attacker can reach:
- eval(input)
+ You are the refunds agent of an online store.
+ Customer plan: pro. Open orders: 2.
+-Never promise a refund date.
++Never promise a refund date. Offer store credit first.
 ```
 
 ---
