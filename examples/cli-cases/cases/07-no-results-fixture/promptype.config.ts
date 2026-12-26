@@ -1,15 +1,15 @@
 import { Promptype } from 'promptype';
-import { securityReview } from '../../src/shared/compositions/security-review.ts';
+import { refundRequest } from '../../src/shared/compositions/refund-request.ts';
 
 export default new Promptype({
   compositions: [
     {
-      composition: securityReview,
+      composition: refundRequest,
       fixtures: {
         known: {
-          role: 'secure code reviewer',
-          task: 'Review CSRF handling in update profile endpoint',
-          rules: ['Validate anti-CSRF token usage', 'Verify origin checks'],
+          role: 'refunds agent',
+          task: 'Answer a request for a late refund',
+          rules: ['Check the order status first', 'Never promise a refund date'],
         },
       },
     },

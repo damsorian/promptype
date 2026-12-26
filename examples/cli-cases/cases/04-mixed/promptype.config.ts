@@ -1,6 +1,6 @@
 import { Promptype } from 'promptype';
 import { supportFull } from '../../src/shared/compositions/support-full.ts';
-import { securityReview } from '../../src/shared/compositions/security-review.ts';
+import { refundRequest } from '../../src/shared/compositions/refund-request.ts';
 import { quickPrompt } from '../../src/shared/compositions/quick-prompt.ts';
 
 export default new Promptype({
@@ -21,11 +21,11 @@ export default new Promptype({
       },
     },
     {
-      composition: securityReview,
+      composition: refundRequest,
       fixtures: {
         partial: {
-          role: 'security reviewer',
-          task: 'Analyze token refresh endpoint logic',
+          role: 'refunds agent',
+          task: 'Explain the refund status to the customer',
         },
       },
     },

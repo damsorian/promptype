@@ -6,8 +6,8 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4%2B-blue.svg)](https://www.typescriptlang.org/)
 
-> **Build LLM prompts from reusable components.**
-> A TypeScript framework to write each part once, reuse it across hundreds of prompts, and check it before the model reads it.
+> **Prompts are part of your system. Build them like the rest of your code.**
+> A TypeScript framework to build the prompts of agentic systems from typed, reusable components.
 
 ---
 
@@ -23,7 +23,7 @@ Requires Node.js 22.12+, TypeScript 5.4+ and Zod 4.6.6+.
 
 ## 🚀 Quick Start
 
-A component is a [Zod](https://zod.dev) schema and a template. A composition joins components into a prompt:
+A component is a template, with a [Zod](https://zod.dev) schema when it takes data. A composition joins components into a prompt:
 
 ```ts
 import { createPromptComponent, createPromptComposition } from 'promptype';
@@ -31,29 +31,29 @@ import { z } from 'zod';
 
 const role = createPromptComponent({
   key: 'role',
-  schema: z.object({ role: z.string() }),
-  template: 'You are a {{role}}.',
+  template: 'You are the refunds agent of an online store.',
 });
 
-const task = createPromptComponent({
-  key: 'task',
-  schema: z.object({ code: z.string().max(5000) }),
-  template: 'Review this code:\n{{code}}',
+const customer = createPromptComponent({
+  key: 'customer',
+  schema: z.object({ plan: z.enum(['free', 'pro']), openOrders: z.number().int() }),
+  template: 'Customer plan: {{plan}}. Open orders: {{openOrders}}.',
 });
 
-const codeReview = createPromptComposition({
-  id: 'code-review',
-  components: [role, task],
-  messageRoles: { role: 'system', task: 'user' },
+const policies = createPromptComponent({
+  key: 'policies',
+  template: 'Never promise a refund date.',
 });
 
-const prompt = codeReview.build({ role: 'security engineer', code: 'eval(input)' });
+const refundsAgent = createPromptComposition({
+  id: 'refunds-agent',
+  components: [role, customer, policies],
+});
 
-prompt.asMessages();
-// [
-//   { role: 'system', content: 'You are a security engineer.' },
-//   { role: 'user', content: 'Review this code:\neval(input)' },
-// ]
+refundsAgent.build({ plan: 'pro', openOrders: 2 }).asString();
+// You are the refunds agent of an online store.
+// Customer plan: pro. Open orders: 2.
+// Never promise a refund date.
 ```
 
 Promptype returns the prompt. Your code, or a framework such as Mastra or LangChain, calls the model.
@@ -64,7 +64,7 @@ Promptype returns the prompt. Your code, or a framework such as Mastra or LangCh
 
 - ✅ **Components**: a typed schema and a template, reused across prompts
 - ✅ **Compositions**: input type inferred from the components, output as text or chat messages
-- ✅ **Patterns**: the sections a prompt must have, with RACE, CO-STAR, RISEN and others built in
+- ✅ **Patterns**: the mandatory sections of a prompt, with RACE, CO-STAR, RISEN and others built in
 - ✅ **Registry**: all your prompts in one place
 - ✅ **Compact data**: arrays of objects in [TOON](https://github.com/toon-format/toon)
 - ✅ **Previews**: the final text of each prompt in a file, with [`promptype-cli`](https://www.npmjs.com/package/promptype-cli)

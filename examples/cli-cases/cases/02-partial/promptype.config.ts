@@ -1,14 +1,14 @@
 import { Promptype } from 'promptype';
-import { securityReview } from '../../src/shared/compositions/security-review.ts';
+import { refundRequest } from '../../src/shared/compositions/refund-request.ts';
 
 export default new Promptype({
   compositions: [
     {
-      composition: securityReview,
+      composition: refundRequest,
       fixtures: {
         partial: {
-          role: 'senior application security engineer',
-          task: 'Review authentication flow for bypass risks',
+          role: 'refunds agent of an online store',
+          task: 'Decide if the order qualifies for a refund',
         },
       },
     },

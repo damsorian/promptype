@@ -5,40 +5,37 @@
  */
 
 import { Promptype } from 'promptype';
-import { medicalDiagnosis } from './src/compositions/medical-diagnosis.ts';
-import { codeReview } from './src/compositions/code-review.ts';
-import { simplePrompt } from './src/compositions/simple-prompt.ts';
+import { refundsAgent } from './src/compositions/refunds-agent.ts';
+import { shippingAgent } from './src/compositions/shipping-agent.ts';
+import { triage } from './src/compositions/triage.ts';
 
 export default new Promptype({
   compositions: [
     // CASE 1: Complete fixture (all required fields provided)
     {
-      composition: medicalDiagnosis,
+      composition: refundsAgent,
       fixtures: {
         complete: {
-          role: 'general practitioner',
-          context: 'Patient presenting with fever and headache',
-          task: 'Provide differential diagnosis',
-          rules: [
-            'Consider common conditions first',
-            'Ask clarifying questions if needed',
-            'Recommend when to seek emergency care',
+          plan: 'pro',
+          openOrders: 1,
+          orders: [
+            { id: 'A-1001', status: 'delivered' },
+            { id: 'A-1002', status: 'shipped' },
           ],
         },
       },
     },
     // CASE 2: Partial fixture (some required fields missing)
     {
-      composition: codeReview,
+      composition: shippingAgent,
       fixtures: {
         partial: {
-          role: 'senior security engineer',
-          task: 'Review code for security vulnerabilities',
-          // Missing `rules` on purpose to demonstrate partial fixtures.
+          plan: 'free',
+          // Missing `openOrders` on purpose to demonstrate partial fixtures.
         },
       },
     },
     // CASE 3: Placeholder (no fixtures - CLI generates placeholder fixture automatically)
-    simplePrompt,
+    triage,
   ],
 });

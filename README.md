@@ -15,38 +15,21 @@
 
 </div>
 
-> **Build LLM prompts from reusable components.**
-> A TypeScript framework to write each part once, reuse it across hundreds of prompts, and check it before the model reads it.
+> **Prompts are part of your system. Build them like the rest of your code.**
+> A TypeScript framework to build the prompts of agentic systems from typed, reusable components.
 
 ---
 
 ## 🎯 Why Promptype?
 
-Most prompts start like this:
+An agentic system runs on dozens of prompts: one per agent, per step, per handoff. They share policies, take live data and change every week. Promptype turns each part into a typed component that you validate, reuse, version and improve on its own.
 
-```ts
-const prompt = `You are a ${user.role}.
-Review this code:
-${code}`;
-```
+- **Validated:** every prompt declares its inputs. Wrong or missing data stops before the model call.
+- **Reusable:** agents import the same policy. You maintain it in one place.
+- **Mandatory:** a pattern defines the sections an agent's prompt must have. Without them, it is not created.
+- **Versioned:** prompts live in git, and each pull request shows the final text that changed.
 
-For one prompt, that is all you need. Then the project grows:
-
-- `user.role` arrives as `undefined`. The model reads "You are a undefined." and answers anyway.
-- The refund policy lives in forty prompts. Someone updates thirty-eight.
-- A new prompt ships without the compliance section that all the others have.
-- A pull request changes a helper. Nobody can tell which prompts changed, or what the model reads now.
-
-None of these throws an error. You find out from the answers.
-
-The rest of your code already has a solution for each one: types, shared modules, structure checks and diffs. Promptype applies them to prompts:
-
-| When                         | What happens                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| A value is missing           | TypeScript reports it. At runtime, `build()` throws before you call the model                     |
-| Forty prompts share a policy | They import one component. You edit it once                                                       |
-| A section is mandatory       | A pattern rejects the prompt that does not have it                                                |
-| Someone changes a component  | With the CLI previews committed, the pull request shows the new text of every prompt that uses it |
+Promptype builds the prompt. Mastra, LangChain or your own code runs the agent.
 
 ---
 
@@ -56,55 +39,53 @@ The rest of your code already has a solution for each one: types, shared modules
 npm install promptype zod
 ```
 
-A component is a [Zod](https://zod.dev) schema and a template. A composition joins components into a prompt:
+This is the system prompt of an agent that handles refunds in an online store. A component is a template, with a [Zod](https://zod.dev) schema when it takes data. A composition joins components into a prompt:
 
 ```ts
 import { createPromptComponent, createPromptComposition } from 'promptype';
 import { z } from 'zod';
 
-// 1. Define reusable components
-const role = createPromptComponent({
+// 1. Define the components
+const refundsRole = createPromptComponent({
   key: 'role',
-  schema: z.object({ role: z.string() }),
-  template: 'You are a {{role}}.',
+  template: 'You are the refunds agent of an online store.',
 });
 
-const task = createPromptComponent({
-  key: 'task',
-  schema: z.object({ code: z.string().max(5000) }),
-  template: 'Review this code:\n{{code}}',
+const customer = createPromptComponent({
+  key: 'customer',
+  schema: z.object({ plan: z.enum(['free', 'pro']), openOrders: z.number().int() }),
+  template: 'Customer plan: {{plan}}. Open orders: {{openOrders}}.',
 });
 
-// 2. Compose them
-const codeReview = createPromptComposition({
-  id: 'code-review',
-  components: [role, task],
-  messageRoles: { role: 'system', task: 'user' },
+const policies = createPromptComponent({
+  key: 'policies',
+  template: 'Never promise a refund date.',
 });
 
-// 3. Build with typed input
-const prompt = codeReview.build({ role: 'security engineer', code: 'eval(input)' });
+// 2. Compose the prompt of the agent
+const refundsAgent = createPromptComposition({
+  id: 'refunds-agent',
+  components: [refundsRole, customer, policies],
+});
 
-prompt.asString();
-// You are a security engineer.
-// Review this code:
-// eval(input)
-
-prompt.asMessages();
-// [
-//   { role: 'system', content: 'You are a security engineer.' },
-//   { role: 'user', content: 'Review this code:\neval(input)' },
-// ]
+// 3. Build it with typed input
+refundsAgent.build({ plan: 'pro', openOrders: 2 }).asString();
+// You are the refunds agent of an online store.
+// Customer plan: pro. Open orders: 2.
+// Never promise a refund date.
 ```
 
-Leave out a field, and it does not compile:
+Leave out a field, or pass a plan that does not exist, and it does not compile:
 
 ```ts
-codeReview.build({ role: 'security engineer' });
-// ❌ Property 'code' is missing
+refundsAgent.build({ plan: 'pro' });
+// ❌ Property 'openOrders' is missing
+
+refundsAgent.build({ plan: 'gold', openOrders: 2 });
+// ❌ Type '"gold"' is not assignable to type '"free" | "pro"'
 ```
 
-Promptype stops there: it returns the prompt, and you send it with the client you already use.
+Then give the prompt to your agent. See [Integrations](#-integrations) for Mastra and LangChain.
 
 ---
 
@@ -121,25 +102,27 @@ Requires TypeScript 5.4+ and Zod 4.6.6+.
 
 ## 🧩 Core Primitives
 
-The examples below reuse `role`, `task` and `codeReview` from the Quick Start.
+The examples below continue the online store of the Quick Start.
 
 ### 1. Components
 
 **One part of a prompt: a key, a schema and a template.**
 
 ```ts
-const rules = createPromptComponent({
-  key: 'rules',
-  schema: z.object({ rules: z.array(z.string()).default([]) }),
+const escalation = createPromptComponent({
+  key: 'escalation',
+  schema: z.object({ reasons: z.array(z.string()).default([]) }),
   // A function template, for conditions and lists
   template: ({ input }) =>
-    input.rules.length > 0 ? `Rules:\n${input.rules.map((rule) => `- ${rule}`).join('\n')}` : '',
+    input.reasons.length > 0
+      ? `Hand over to a person when:\n${input.reasons.map((reason) => `- ${reason}`).join('\n')}`
+      : '',
 });
 
-rules.render({ rules: ['Explain each risk', 'Suggest a fix'] }).content;
-// Rules:
-// - Explain each risk
-// - Suggest a fix
+escalation.render({ reasons: ['The customer asks for one', 'The order is lost'] }).content;
+// Hand over to a person when:
+// - The customer asks for one
+// - The order is lost
 ```
 
 - ✅ String templates with `{{field}}`, checked when the component is created: a typo throws
@@ -149,29 +132,58 @@ rules.render({ rules: ['Explain each risk', 'Suggest a fix'] }).content;
 
 ### 2. Compositions
 
-**Components, in order, joined into one prompt.**
+**Components, in order, joined into one prompt.** A second agent reuses the same parts:
 
 ```ts
-const strictReview = createPromptComposition({
-  id: 'strict-review',
-  components: [role, rules, task], // role and task are the same ones code-review uses
+const shippingRole = createPromptComponent({
+  key: 'role',
+  template: 'You are the shipping agent of an online store.',
+});
+
+const shippingAgent = createPromptComposition({
+  id: 'shipping-agent',
+  components: [shippingRole, customer, policies], // customer and policies are the same ones
   componentWrapper: 'xml',
 });
 
-strictReview
-  .build({ role: 'security engineer', rules: ['Suggest a fix'], code: 'eval(input)' })
-  .asString();
+shippingAgent.build({ plan: 'free', openOrders: 1 }).asString();
 // <role>
-// You are a security engineer.
+// You are the shipping agent of an online store.
 // </role>
-// <rules>
-// Rules:
-// - Suggest a fix
-// </rules>
-// <task>
-// Review this code:
-// eval(input)
-// </task>
+// <customer>
+// Customer plan: free. Open orders: 1.
+// </customer>
+// <policies>
+// Never promise a refund date.
+// </policies>
+```
+
+Edit `policies`, and both agents change.
+
+A composition can also return messages. This step reads the ticket and chooses the agent:
+
+```ts
+const triage = createPromptComposition({
+  id: 'triage',
+  components: [
+    createPromptComponent({
+      key: 'instructions',
+      template: 'Classify the ticket. Answer only "refunds" or "shipping".',
+    }),
+    createPromptComponent({
+      key: 'ticket',
+      schema: z.object({ ticket: z.string().min(1).max(5000) }),
+      template: '{{ticket}}',
+    }),
+  ],
+  messageRoles: { instructions: 'system', ticket: 'user' },
+});
+
+triage.build({ ticket: 'Where is my package?' }).asMessages();
+// [
+//   { role: 'system', content: 'Classify the ticket. Answer only "refunds" or "shipping".' },
+//   { role: 'user', content: 'Where is my package?' },
+// ]
 ```
 
 - ✅ Input type inferred from the components
@@ -181,22 +193,26 @@ strictReview
 
 ### 3. Patterns
 
-**A structure your prompts must follow: which components, in which order.**
+**The mandatory components of a prompt, and their order.**
 
 ```ts
 import { createCompositionPattern } from 'promptype';
 
-const reviewPattern = createCompositionPattern({
-  id: 'review',
-  components: [{ key: 'role' }, { key: 'rules' }, { key: 'task' }],
+const supportAgent = createCompositionPattern({
+  id: 'support-agent',
+  components: [{ key: 'role' }, { key: 'customer' }, { key: 'policies' }],
 });
 
 createPromptComposition({
-  id: 'team-review',
-  components: [role, rules, task], // Without rules, this throws
-  pattern: reviewPattern,
+  id: 'returns-agent',
+  components: [refundsRole, customer], // policies is missing
+  pattern: supportAgent,
 });
+// Error: [Promptype] Composition "returns-agent" does not match pattern "support-agent".
+// > Missing required components: policies
 ```
+
+The error is thrown when the composition is created, before any prompt is built. A pattern checks the compositions that declare it.
 
 Built-in patterns:
 
@@ -219,16 +235,16 @@ import { Promptype } from 'promptype';
 
 const registry = new Promptype({
   compositions: [
-    strictReview,
+    triage,
     {
-      composition: codeReview,
+      composition: refundsAgent,
       // Example inputs, used only by the CLI
-      fixtures: { security: { role: 'security engineer', code: 'eval(input)' } },
+      fixtures: { pro: { plan: 'pro', openOrders: 2 } },
     },
   ],
 });
 
-registry.getComposition('code-review')?.composition;
+registry.getComposition('refunds-agent')?.composition;
 ```
 
 - ✅ Find a composition by id, when the id comes from data
@@ -239,23 +255,23 @@ registry.getComposition('code-review')?.composition;
 **Arrays of objects in [TOON](https://github.com/toon-format/toon), which writes the keys once instead of once per item.**
 
 ```ts
-const users = createPromptComponent({
-  key: 'users',
-  schema: z.object({ users: z.array(z.object({ id: z.number(), name: z.string() })) }),
+const orders = createPromptComponent({
+  key: 'orders',
+  schema: z.object({ orders: z.array(z.object({ id: z.string(), status: z.string() })) }),
   optimizer: { toon: true },
-  template: 'Users:\n{{optimized.users}}',
+  template: 'Latest orders:\n{{optimized.orders}}',
 });
 
-users.render({
-  users: [
-    { id: 1, name: 'Alice' },
-    { id: 2, name: 'Bob' },
+orders.render({
+  orders: [
+    { id: 'A-1001', status: 'delivered' },
+    { id: 'A-1002', status: 'shipped' },
   ],
 }).content;
-// Users:
-// [2]{id,name}:
-//   1,Alice
-//   2,Bob
+// Latest orders:
+// [2]{id,status}:
+//   A-1001,delivered
+//   A-1002,shipped
 ```
 
 ---
@@ -264,17 +280,64 @@ users.render({
 
 `asString()` returns a string and `asMessages()` returns `{ role, content }` objects, so there are no adapters to install.
 
-### OpenAI
+### Mastra
+
+Pass a function to `instructions`, so the prompt is built and validated for each request:
+
+```ts
+import { Agent } from '@mastra/core/agent';
+import { RequestContext } from '@mastra/core/request-context';
+
+const agent = new Agent({
+  id: 'refunds-agent',
+  name: 'Refunds agent',
+  model: 'openai/gpt-4o',
+  instructions: ({ requestContext }) =>
+    refundsAgent
+      .build({ plan: requestContext.get('plan'), openOrders: requestContext.get('openOrders') })
+      .asString(),
+});
+
+const requestContext = new RequestContext();
+requestContext.set('plan', 'pro');
+requestContext.set('openOrders', 2);
+
+await agent.generate('Where is my refund?', { requestContext });
+```
+
+### LangChain
+
+```ts
+import { createAgent } from 'langchain';
+
+const agent = createAgent({
+  model: 'openai:gpt-4o',
+  tools: [],
+  systemPrompt: refundsAgent.build({ plan: 'pro', openOrders: 2 }).asString(),
+});
+
+await agent.invoke({ messages: [{ role: 'user', content: 'Where is my refund?' }] });
+```
+
+### Model providers
+
+Without a framework, send the messages with the client of your provider. These examples send the triage step:
+
+```ts
+const triagePrompt = triage.build({ ticket: 'Where is my package?' });
+```
+
+#### OpenAI
 
 ```ts
 import OpenAI from 'openai';
 
 const openai = new OpenAI();
 
-await openai.chat.completions.create({ model: 'gpt-4o', messages: prompt.asMessages() });
+await openai.chat.completions.create({ model: 'gpt-4o', messages: triagePrompt.asMessages() });
 ```
 
-### Anthropic
+#### Anthropic
 
 The system prompt goes apart from the messages:
 
@@ -286,51 +349,28 @@ const anthropic = new Anthropic();
 await anthropic.messages.create({
   model: 'claude-opus-5-5',
   max_tokens: 16000,
-  system: prompt
+  system: triagePrompt
     .asMessages()
     .filter((message) => message.role === 'system')
     .map((message) => message.content)
     .join('\n'),
-  messages: prompt
+  messages: triagePrompt
     .asMessages()
     .flatMap(({ role, content }) => (role === 'system' ? [] : [{ role, content }])),
 });
 ```
 
-### LangChain
-
-```ts
-import { ChatOpenAI } from '@langchain/openai';
-
-const model = new ChatOpenAI({ model: 'gpt-4o' });
-
-await model.invoke(prompt.asMessages().map(({ role, content }) => ({ type: role, content })));
-```
-
-### Mastra
-
-```ts
-import { Agent } from '@mastra/core/agent';
-
-const reviewer = createPromptComposition({ id: 'reviewer', components: [role] });
-
-const agent = new Agent({
-  id: 'reviewer',
-  name: 'Reviewer',
-  model: 'anthropic/claude-opus-5-5',
-  instructions: reviewer.build({ role: 'security engineer' }).asString(),
-});
-
-await agent.generate('Review this code: eval(input)');
-```
-
 ### Several steps
 
-When one prompt needs the response of another, build each one when you need it. `ask` is your function that calls the model, and `applyReview` is another composition:
+When one prompt needs the response of another, build each one when you need it. `ask` is your function that calls the model:
 
 ```ts
-const review = await ask(codeReview.build({ role: 'security engineer', code }).asString());
-const fix = await ask(applyReview.build({ code, review }).asString());
+const team = await ask(triage.build({ ticket }).asMessages());
+const agent = team === 'refunds' ? refundsAgent : shippingAgent;
+const answer = await ask([
+  { role: 'system', content: agent.build({ plan: 'pro', openOrders: 2 }).asString() },
+  { role: 'user', content: ticket },
+]);
 ```
 
 ---
@@ -341,14 +381,14 @@ List your prompts, with example inputs, in `promptype.config.ts`:
 
 ```ts
 import { Promptype } from 'promptype';
-import { codeReview } from './prompts.ts';
+import { refundsAgent } from './prompts.ts';
 
 export default new Promptype({
   compositions: [
     {
-      composition: codeReview,
+      composition: refundsAgent,
       fixtures: {
-        security: { role: 'security engineer', code: 'eval(input)' },
+        pro: { plan: 'pro', openOrders: 2 },
       },
     },
   ],
@@ -357,16 +397,16 @@ export default new Promptype({
 
 ```bash
 npx promptype build
-# writes .promptype/builds/code-review_security.txt
+# writes .promptype/builds/refunds-agent_pro.txt
 ```
 
 Commit the previews. When someone edits a component, the pull request shows what the model will read, in every prompt that uses it:
 
 ```diff
- You are a security engineer.
--Review this code:
-+Review this code. Report only what an attacker can reach:
- eval(input)
+ You are the refunds agent of an online store.
+ Customer plan: pro. Open orders: 2.
+-Never promise a refund date.
++Never promise a refund date. Offer store credit first.
 ```
 
 - ✅ One file per prompt and example, without calling a model
@@ -381,13 +421,13 @@ Commit the previews. When someone edits a component, the pull request shows what
 TypeScript checks the data you write. Zod checks the data that arrives at runtime:
 
 ```ts
-codeReview.build(JSON.parse('{ "role": "security engineer" }'));
-// Error: [Promptype] Validation failed for Composition "code-review"
+refundsAgent.build(JSON.parse('{ "plan": "gold", "openOrders": 2 }'));
+// Error: [Promptype] Validation failed for Composition "refunds-agent"
 //
 //   Issue 1:
-//     Path: code
-//     Problem: Invalid input: expected string, received undefined
-//     Code: invalid_type
+//     Path: plan
+//     Problem: Invalid option: expected one of "free"|"pro"
+//     Code: invalid_value
 ```
 
 The error is thrown before you call the model. Its `cause` is the original `ZodError`.
@@ -396,12 +436,12 @@ The error is thrown before you call the model. Its `cause` is the original `ZodE
 
 ## 🤔 When to Use It
 
-| Your situation                                               | Use                                                                  |
-| ------------------------------------------------------------ | -------------------------------------------------------------------- |
-| One fixed prompt                                             | A template literal                                                   |
-| Several prompts that share parts, or take data that can fail | Promptype                                                            |
-| Hundreds of business prompts, written by several people      | Promptype, with patterns, the registry and previews in pull requests |
-| Tools, memory, retries or agents                             | An agent framework, and Promptype for its prompts                    |
+| Your situation                                               | Use                                                                      |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| One fixed prompt                                             | A template literal                                                       |
+| Several prompts that share parts, or take data that can fail | Promptype                                                                |
+| Agents and workflows in Mastra, LangChain or your own code   | Promptype for the prompts, and the framework for tools, memory and steps |
+| Many agents, written by several people                       | Promptype, with patterns, the registry and previews in pull requests     |
 
 Promptype does not call models, count tokens or escape the values it inserts. Put user text in `user` messages, and limit it in the schema.
 
