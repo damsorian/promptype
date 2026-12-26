@@ -1,5 +1,5 @@
 ---
-Composition ID: security-review
+Composition ID: refund-request
 Fixture: partial (partial - 2/3)
 Schema Fields:
   ✓ role (required)
@@ -7,9 +7,9 @@ Schema Fields:
   ✗ rules (required) → placeholder
 ---
 ## Role
-You are a security reviewer.
+You are a refunds agent of an online store.
 ## Task
-Task: Analyze token refresh endpoint logic
+Task: Decide if the order qualifies for a refund
 ## Rules
 Rules:
 - {{rules}}

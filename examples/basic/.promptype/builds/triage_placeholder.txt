@@ -1,0 +1,8 @@
+---
+Composition ID: triage
+Fixture: placeholder (empty - 0/1)
+Schema Fields:
+  ✗ ticket (required) → placeholder
+---
+Classify the ticket. Answer only "refunds" or "shipping".
+{{ticket}}

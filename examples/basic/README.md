@@ -1,18 +1,19 @@
 # Promptype Basic Example
 
-This example demonstrates the core features of Promptype:
+The prompts of a support system with three parts: a triage step, a refunds agent and a shipping agent. It shows how to:
 
-- Creating reusable components
-- Composing components into complete prompts
-- Using the Registry pattern with fixtures
-- Generating preview files with the CLI
+- Validate the data that goes into each prompt
+- Reuse components between agents
+- Make some components mandatory with a pattern
+- Write previews of the prompts with the CLI
 
 ## Structure
 
 ```
 basic/
 ├── src/
-│   ├── components/        # Reusable prompt components
+│   ├── components/        # Parts shared by the prompts
+│   ├── patterns/          # The components an agent must have
 │   └── compositions/      # Complete prompts
 ├── promptype.config.ts    # Registry configuration with fixtures
 └── .promptype/
@@ -24,144 +25,54 @@ basic/
 From the monorepo root:
 
 ```bash
-# Install all dependencies
 npm install
-
-# Build packages
 npm run build
-```
-
-From this example directory:
-
-```bash
-# Install example dependencies
-npm install
 ```
 
 ## Usage
 
-### Generate all previews
+Run these from this directory:
 
 ```bash
-npm run build
-```
-
-This generates preview files in `.promptype/builds/`:
-
-- `medical-diagnosis_complete.txt` - Complete fixture with all required fields
-- `code-review_partial.txt` - Partial fixture with placeholders for missing fields
-- `simple-prompt_placeholder.txt` - Auto-generated placeholder preview (no fixtures)
-
-### Generate files without metadata
-
-```bash
-npm run build:no-metadata
-```
-
-### Generate specific composition
-
-```bash
-npx promptype build medical-diagnosis
-```
-
-### Generate specific fixture
-
-```bash
-npx promptype build medical-diagnosis --fixture complete
+npm run build                                     # All the previews
+npm run build:no-metadata                         # Only the prompt, without the header
+npx promptype build refunds-agent                 # One composition
+npx promptype build refunds-agent --fixture complete  # One fixture
 ```
 
 ## Components
 
-### `roleComponent`
+| Component           | Input                | Used by                         |
+| ------------------- | -------------------- | ------------------------------- |
+| `customerComponent` | `plan`, `openOrders` | `refundsAgent`, `shippingAgent` |
+| `policiesComponent` | None                 | `refundsAgent`, `shippingAgent` |
+| `ordersComponent`   | `orders`             | `refundsAgent`                  |
+| `ticketComponent`   | `ticket`             | `triage`                        |
 
-Defines who the AI assistant is.
+## Pattern
 
-### `taskComponent`
+`supportAgentPattern` requires `role`, `customer` and `policies`, in that order. Both agents declare it. Remove `policiesComponent` from one of them, and the build fails:
 
-Defines what the AI should do.
-
-### `contextComponent`
-
-Provides additional background information.
-
-### `rulesComponent`
-
-Defines constraints or guidelines.
+```
+[Promptype] Composition "shipping-agent" does not match pattern "support-agent".
+> Missing required components: policies
+```
 
 ## Compositions
 
-### `medicalDiagnosis`
+| Composition     | Fixture                              | Preview                      |
+| --------------- | ------------------------------------ | ---------------------------- |
+| `refundsAgent`  | `complete`                           | `refunds-agent_complete.txt` |
+| `shippingAgent` | `partial`, on purpose                | `shipping-agent_partial.txt` |
+| `triage`        | None, so the CLI writes placeholders | `triage_placeholder.txt`     |
 
-Medical diagnosis assistance with XML wrappers.
+## Try It
 
-**Fixtures:**
+1. Edit a line in `src/components/policies.ts`.
+2. Run `npm run build`.
+3. Run `git diff .promptype/builds`: the line changed in both agents.
 
-- `complete` - General practitioner scenario with all required fields
-
-### `codeReview`
-
-Code review assistance with Markdown wrappers.
-
-**Fixtures:**
-
-- `partial` - Security review with intentionally missing required fields
-
-### `simplePrompt`
-
-Basic prompt without fixtures (demonstrates placeholder behavior).
-
-## Output Examples
-
-### Complete fixture (medical-diagnosis_complete.txt)
-
-```
----
-Composition ID: medical-diagnosis
-Fixture: complete (complete - 4/4)
-Schema Fields:
-  ✓ role (required)
-  ✓ context (required)
-  ✓ task (required)
-  ✓ rules (required)
----
-<role>
-You are a general practitioner.
-</role>
-<context>
-Context: Patient presenting with fever and headache
-</context>
-<task>
-Task: Provide differential diagnosis
-</task>
-<rules>
-Rules:
-- Consider common conditions first
-- Ask clarifying questions if needed
-- Recommend when to seek emergency care
-</rules>
-```
-
-### Placeholder (simple-prompt_placeholder.txt)
-
-```
----
-Composition ID: simple-prompt
-Fixture: placeholder (empty - 0/2)
-Schema Fields:
-  ✗ role (required) → placeholder
-  ✗ task (required) → placeholder
----
-You are a {{role}}.
-Task: {{task}}
-```
-
-## Learning Path
-
-1. **Explore components** - See how reusable building blocks are defined in `src/components/`
-2. **Study compositions** - Learn how components are combined in `src/compositions/`
-3. **Understand fixtures** - See how example data is provided for preview generation
-4. **Run the CLI** - Generate previews and inspect the output files
-5. **Modify and experiment** - Try adding new components, compositions, or fixtures
+To use these prompts in an agent, see [Integrations](../../docs/learn/07_integrations.md).
 
 ## Resources
 

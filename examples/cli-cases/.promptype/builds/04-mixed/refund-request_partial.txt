@@ -1,5 +1,5 @@
 ---
-Composition ID: code-review
+Composition ID: refund-request
 Fixture: partial (partial - 2/3)
 Schema Fields:
   ✓ role (required)
@@ -7,9 +7,9 @@ Schema Fields:
   ✗ rules (required) → placeholder
 ---
 ## Role
-You are a senior security engineer.
+You are a refunds agent.
 ## Task
-Task: Review code for security vulnerabilities
+Task: Explain the refund status to the customer
 ## Rules
 Rules:
 - {{rules}}
