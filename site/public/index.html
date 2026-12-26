@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Promptype: typed, reusable prompts for agentic systems</title>
+    <meta
+      name="description"
+      content="A TypeScript framework to build the prompts of agentic systems from typed, reusable components. Validate, reuse and version them like the rest of your code."
+    />
+    <link rel="canonical" href="https://promptype.ai/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://promptype.ai/" />
+    <meta property="og:title" content="Promptype" />
+    <meta
+      property="og:description"
+      content="Prompts are part of your system. Build them like the rest of your code."
+    />
+    <meta property="og:image" content="https://promptype.ai/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0d1117" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/schibsted-grotesk-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a href="/"><img src="logo.svg" alt="Promptype" width="444" height="76" /></a>
+      <nav aria-label="Main">
+        <a href="https://github.com/damsorian/promptype/tree/main/docs/learn">Guides</a>
+        <a href="https://github.com/damsorian/promptype">GitHub</a>
+        <a href="https://www.npmjs.com/package/promptype">npm</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <h1>
+          <span>Prompts are part of your system.</span>
+          <span>Build them like the rest of your code.</span>
+        </h1>
+        <div class="pitch">
+          <p>
+            An agentic system runs on dozens of prompts that share policies, take live data and
+            change every week. Promptype is a TypeScript framework that turns each part into a typed
+            component you validate, reuse, version and improve on its own.
+          </p>
+          <div class="install">
+            <code>npm install promptype zod</code>
+            <button type="button" id="copy" aria-live="polite">Copy</button>
+          </div>
+        </div>
+
+        <div class="demo">
+          <div class="edit">
+            <h2>policies</h2>
+            <label for="policy">Edit this component. Both agents change.</label>
+            <textarea id="policy" maxlength="280" spellcheck="false" autocomplete="off">
+Never promise a refund date.</textarea>
+          </div>
+          <div>
+            <h2>refunds-agent</h2>
+            <div class="prompt">
+              <span>You are the refunds agent of an online store.</span
+              ><span>Customer plan: pro. Open orders: 2.</span
+              ><span class="shared" data-policy>Never promise a refund date.</span>
+            </div>
+          </div>
+          <div>
+            <h2>shipping-agent</h2>
+            <div class="prompt">
+              <span>You are the shipping agent of an online store.</span
+              ><span>Customer plan: free. Open orders: 1.</span
+              ><span class="shared" data-policy>Never promise a refund date.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="claim">
+        <div>
+          <h2>Bad data stops before the model call</h2>
+          <p>
+            Every prompt declares its inputs with a Zod schema. TypeScript checks the data you
+            write, and the schema checks the data that arrives at runtime.
+          </p>
+        </div>
+        <div class="stack">
+          <pre tabindex="0"><code>const customer = createPromptComponent({
+  key: <span class="s">'customer'</span>,
+  schema: z.object({
+    plan: z.enum([<span class="s">'free'</span>, <span class="s">'pro'</span>]),
+    openOrders: z.number().int(),
+  }),
+  template: <span class="s">'Customer plan: {{plan}}. Open orders: {{openOrders}}.'</span>,
+});
+
+<span class="c">// The plan comes from another service</span>
+refundsAgent.build({ plan: <span class="s">'gold'</span>, openOrders: 2 });</code></pre>
+          <pre class="error"><code>[Promptype] Validation failed for Composition "refunds-agent"
+
+  Issue 1:
+    Path: plan
+    Problem: Invalid option: expected one of "free"|"pro"
+    Code: invalid_value</code></pre>
+        </div>
+      </section>
+
+      <section class="claim">
+        <div>
+          <h2>No agent ships without its policies</h2>
+          <p>
+            A pattern lists the mandatory components of a prompt and their order. A composition that
+            declares it and misses one is not created.
+          </p>
+        </div>
+        <div class="stack">
+          <pre tabindex="0"><code>const supportAgent = createCompositionPattern({
+  id: <span class="s">'support-agent'</span>,
+  components: [
+    { key: <span class="s">'role'</span> },
+    { key: <span class="s">'customer'</span> },
+    { key: <span class="s">'policies'</span> },
+  ],
+});
+
+createPromptComposition({
+  id: <span class="s">'returns-agent'</span>,
+  components: [role, customer], <span class="c">// policies is missing</span>
+  pattern: supportAgent,
+});</code></pre>
+          <pre
+            class="error"
+          ><code>[Promptype] Composition "returns-agent" does not match pattern "support-agent".
+&gt; Missing required components: policies</code></pre>
+        </div>
+      </section>
+
+      <section class="claim wide">
+        <div>
+          <h2>Review what the model will read</h2>
+          <p>
+            Prompts live in git with your code. The CLI writes the final text of each one to a file,
+            so a pull request that edits one component shows every prompt that changes.
+          </p>
+        </div>
+        <div class="pair">
+          <pre
+            class="diff"
+            tabindex="0"
+          ><code><span class="c">refunds-agent_pro.txt</span><span> You are the refunds agent of an online store.</span><span> Customer plan: pro. Open orders: 2.</span><span class="del">-Never promise a refund date.</span><span class="add">+Never promise a refund date. Offer store credit first.</span></code></pre>
+          <pre
+            class="diff"
+            tabindex="0"
+          ><code><span class="c">shipping-agent_free.txt</span><span> You are the shipping agent of an online store.</span><span> Customer plan: free. Open orders: 1.</span><span class="del">-Never promise a refund date.</span><span class="add">+Never promise a refund date. Offer store credit first.</span></code></pre>
+        </div>
+      </section>
+
+      <section class="claim wide">
+        <div>
+          <h2>Keep the framework that runs your agents</h2>
+          <p>
+            Promptype returns text or chat messages, so there is no adapter to install. Your
+            framework handles the model, the tools and the memory.
+          </p>
+        </div>
+        <div class="pair">
+          <div>
+            <h3>Mastra</h3>
+            <pre
+              tabindex="0"
+            ><code>import { Agent } from <span class="s">'@mastra/core/agent'</span>;
+
+const agent = new Agent({
+  id: <span class="s">'refunds-agent'</span>,
+  name: <span class="s">'Refunds agent'</span>,
+  model: <span class="s">'openai/gpt-4o'</span>,
+  <span class="c">// Built and validated for each request</span>
+  instructions: ({ requestContext }) =&gt;
+    refundsAgent
+      .build({
+        plan: requestContext.get(<span class="s">'plan'</span>),
+        openOrders: requestContext.get(<span class="s">'openOrders'</span>),
+      })
+      .asString(),
+});</code></pre>
+          </div>
+          <div>
+            <h3>LangChain</h3>
+            <pre tabindex="0"><code>import { createAgent } from <span class="s">'langchain'</span>;
+
+const agent = createAgent({
+  model: <span class="s">'openai:gpt-4o'</span>,
+  tools: [],
+  systemPrompt: refundsAgent
+    .build({ plan: <span class="s">'pro'</span>, openOrders: 2 })
+    .asString(),
+});</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="start">
+        <h2>Start with one prompt</h2>
+        <p>
+          Install <code>promptype</code> and <code>zod</code>, move one agent's prompt into
+          components, and reuse them in the next. It needs Node.js 22.12 or later.
+        </p>
+        <ul>
+          <li>
+            <a href="https://github.com/damsorian/promptype/blob/main/docs/learn/00_introduction.md"
+              >Read the introduction</a
+            >
+          </li>
+          <li>
+            <a href="https://github.com/damsorian/promptype/tree/main/examples/basic"
+              >See a complete example</a
+            >
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      Open source under the
+      <a href="https://github.com/damsorian/promptype/blob/main/LICENSE">Apache 2.0 license</a>.
+    </footer>
+  </body>
+</html>
