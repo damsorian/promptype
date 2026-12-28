@@ -277,7 +277,10 @@ const write = (path, content) => writeFileSync(join(publicDir, path), content);
 checkTokensCss();
 rmSync(join(publicDir, 'design-system'), { recursive: true, force: true });
 for (const path of DESIGN_SYSTEM_FILES) {
-  cpSync(join(designSystemDir, path), join(publicDir, 'design-system', path), { recursive: true });
+  cpSync(join(designSystemDir, path), join(publicDir, 'design-system', path), {
+    recursive: true,
+    filter: (source) => !source.endsWith('.md'),
+  });
 }
 
 rmSync(join(publicDir, 'guide'), { recursive: true, force: true });
