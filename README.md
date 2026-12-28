@@ -18,6 +18,8 @@
 > **Prompts are part of your system. Build them like the rest of your code.**
 > A TypeScript framework to build the prompts of agentic systems from typed, reusable components.
 
+![Three agents share one policy component. Its text changes once, npx promptype build writes the three prompts again, and the pull request shows the old and the new line in each one.](docs/assets/demo.gif)
+
 ---
 
 ## 🎯 Why Promptype?

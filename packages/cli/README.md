@@ -8,6 +8,8 @@
 > **See what the model will read, before it reads it.**
 > Writes the final text of your [Promptype](https://www.npmjs.com/package/promptype) prompts to files, to review them in pull requests.
 
+![Three agents share one policy component. Its text changes once, npx promptype build writes the three prompts again, and the pull request shows the old and the new line in each one.](https://raw.githubusercontent.com/damsorian/promptype/main/docs/assets/demo.gif)
+
 ---
 
 ## 📦 Install
