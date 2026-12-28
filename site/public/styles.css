@@ -1,31 +1,44 @@
 @font-face {
-  font-family: 'Schibsted Grotesk';
-  src: url('fonts/schibsted-grotesk-latin-wght-normal.woff2') format('woff2');
-  font-weight: 400 900;
+  font-family: 'Handjet';
+  src: url('fonts/handjet-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Martian Mono';
-  src: url('fonts/martian-mono-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 800;
+  font-family: 'Familjen Grotesk';
+  src: url('fonts/familjen-grotesk-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sometype Mono';
+  src: url('fonts/sometype-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 700;
   font-display: swap;
 }
 
 :root {
-  --ground: #0d1117;
-  --raised: #141b24;
-  --line: #2a3542;
-  --text: #e6edf3;
-  --soft: #a5b5c3;
-  --teal: #7fdbda;
-  --teal-deep: #4fbfc2;
-  --shared: #16343a;
-  --bad: #ff9b8a;
-  --bad-ground: #2b1a1c;
-  --gutter: clamp(1.25rem, 5vw, 4.5rem);
-  --sans: 'Schibsted Grotesk', system-ui, sans-serif;
-  --mono: 'Martian Mono', ui-monospace, monospace;
+  --umber: #1b1310;
+  --loam: #2a1e18;
+  --line: #5a4538;
+  --call: #a5bccb;
+  --free: #86c5b1;
+  --pro: #e6a0b4;
+  --bone: #f3e7d5;
+  --dust: #cdb8a2;
+  --clay: #cc9d74;
+  --moss: #b5c787;
+  --ochre: #ecb352;
+  --terracotta: #e07b50;
+  --flaw: #ffa48c;
+  --flaw-ground: #421c16;
+  --gutter: clamp(1.25rem, 4vw, 4rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --display: 'Handjet', ui-monospace, monospace;
+  --sans: 'Familjen Grotesk', system-ui, sans-serif;
+  --mono: 'Sometype Mono', ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -33,25 +46,29 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 ::selection {
-  background: var(--teal);
-  color: var(--ground);
+  background: var(--ochre);
+  color: var(--umber);
 }
 
 html {
-  scrollbar-color: var(--line) var(--ground);
+  scrollbar-color: var(--line) var(--umber);
 }
 
 body {
   margin: 0;
-  background: var(--ground);
-  color: var(--text);
-  font: 400 1.125rem/1.6 var(--sans);
+  background: var(--umber);
+  color: var(--bone);
+  font: 400 1.1875rem/1.55 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
 a {
-  color: var(--teal);
+  color: inherit;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
 }
@@ -61,41 +78,57 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 3px solid var(--teal);
+  outline: 3px solid var(--ochre);
   outline-offset: 3px;
 }
 
 h1,
 h2,
 h3,
-p {
+h4,
+p,
+ul,
+ol {
   margin: 0;
 }
 
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
 h1,
-h2 {
+h2,
+h3 {
+  font-family: var(--display);
   text-wrap: balance;
-  letter-spacing: -0.03em;
 }
 
 h1 {
-  font-size: clamp(2.4rem, 4.7vw, 4.75rem);
-  font-weight: 800;
-  line-height: 1.05;
+  font-size: clamp(4.25rem, min(6.2vw, 14vh), 8.5rem);
+  font-weight: 500;
+  line-height: 0.8;
 }
 
 h2 {
-  font-size: clamp(1.9rem, 3.6vw, 3rem);
-  font-weight: 750;
-  line-height: 1.1;
+  font-size: clamp(2.75rem, 6vw, 5.5rem);
+  font-weight: 500;
+  line-height: 0.88;
+}
+
+h4,
+h5 {
+  font: 600 1rem/1.5 var(--mono);
 }
 
 code,
 pre,
-textarea {
+input,
+select {
   font-family: var(--mono);
-  font-size: 0.8125rem;
-  line-height: 1.75;
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
 .skip {
@@ -104,223 +137,715 @@ textarea {
 }
 
 .skip:focus {
-  left: 1rem;
   top: 1rem;
-  z-index: 1;
+  left: 1rem;
+  z-index: 6;
   padding: 0.5rem 1rem;
-  background: var(--ground);
+  background: var(--umber);
 }
 
+/* The header stays on top, with the install command in the center */
+
 .top {
-  display: flex;
-  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem 2rem;
-  padding: 1.5rem var(--gutter);
+  gap: 1.5rem;
+  padding: 0.75rem var(--gutter);
+  background: var(--umber);
+}
+
+/* Only paint changes here: a new height would move the page and undo the scroll */
+
+.top.scrolled {
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.home {
+  justify-self: start;
 }
 
 .top img {
   display: block;
-  width: 164px;
+  width: 150px;
   height: auto;
 }
 
 .top nav {
   display: flex;
+  justify-self: end;
   gap: 1.75rem;
-  font-size: 1rem;
+  font-size: 1.0625rem;
 }
 
 .top nav a {
-  padding-block: 0.6rem;
-  color: var(--text);
-}
-
-/* Hero */
-
-.hero {
-  padding: clamp(2rem, 4.5vw, 4rem) var(--gutter) 0;
-}
-
-.hero h1 span {
-  display: block;
-}
-
-.pitch {
-  display: grid;
-  grid-template-columns: minmax(0, 38rem) auto;
-  align-items: end;
-  justify-content: space-between;
-  gap: 2rem 4rem;
-  margin-top: 2rem;
-}
-
-.pitch > p {
-  color: var(--soft);
-  font-size: clamp(1.125rem, 1.6vw, 1.3125rem);
-}
-
-.install {
   display: flex;
-  align-items: stretch;
-  border: 1px solid var(--line);
-}
-
-.install code {
-  padding: 0.9rem 1.1rem;
+  align-items: center;
+  gap: 0.45rem;
+  padding-block: 0.6rem;
+  text-decoration: none;
   white-space: nowrap;
 }
 
-button {
-  min-width: 5.5rem;
-  padding: 0 1.1rem;
-  border: 0;
-  background: var(--teal);
-  color: var(--ground);
-  font: 700 1rem var(--sans);
-  cursor: pointer;
+.top nav a:hover,
+.top nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 
-button:hover {
-  background: var(--text);
+.github svg:last-child {
+  transition: transform 200ms var(--ease-out);
 }
 
-/* Live demo: one component, two prompts */
-
-.demo {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1fr);
-  margin-top: clamp(2.5rem, 4vw, 3.5rem);
-  border: 1px solid var(--line);
-  background: var(--raised);
-}
-
-.demo > * {
-  min-width: 0;
-  padding: 1.5rem;
-}
-
-.demo > * + * {
-  border-left: 1px solid var(--line);
-}
-
-.demo h2,
-.pair h3 {
-  font: 500 0.8125rem/1.75 var(--mono);
-  letter-spacing: 0;
-  color: var(--soft);
-}
-
-.edit {
-  background: var(--shared);
-}
-
-.demo .edit h2 {
-  color: var(--teal);
-}
-
-.edit label {
-  display: block;
-  margin: 1rem 0 0.75rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-textarea {
-  display: block;
-  width: 100%;
-  min-height: 7.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--teal-deep);
-  border-radius: 0;
-  background: var(--ground);
-  color: var(--text);
-  caret-color: var(--teal);
-  resize: vertical;
-}
-
-.stack pre + pre {
-  margin-top: 1rem;
-}
-
-.prompt {
-  font: 400 0.8125rem/1.75 var(--mono);
-  margin: 1rem 0 0;
-  overflow-wrap: anywhere;
-}
-
-.prompt span {
-  display: block;
-  white-space: pre-wrap;
-  margin-inline: -0.5rem;
-  padding: 0.25rem 0.5rem;
-}
-
-.prompt .shared {
-  background: var(--shared);
-  color: var(--teal);
-}
-
-.prompt [hidden] {
-  display: none;
-}
-
-.prompt .changed {
-  animation: arrive 700ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes arrive {
-  from {
-    background: var(--teal);
-    color: var(--ground);
+@media (hover: hover) and (pointer: fine) {
+  .github:hover svg:last-child {
+    transform: translate(2px, -2px);
   }
 }
 
-/* Claims */
+.hero {
+  padding: clamp(1.25rem, 2vw, 2rem) var(--gutter) clamp(2rem, 2.6vw, 2.5rem);
+}
 
-.claim {
+.hero .install {
+  display: none;
+}
+
+.hero p {
+  color: var(--dust);
+  font-size: clamp(1.1875rem, 1.5vw, 1.5rem);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.install {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  background: var(--loam);
+  color: var(--bone);
+}
+
+.install code {
+  padding: 0.7rem 1.1rem;
+  white-space: nowrap;
+}
+
+.install button {
+  min-width: 5.5rem;
+  padding: 0 1.1rem;
+  border: 0;
+  background: var(--ochre);
+  color: var(--umber);
+  font: 700 1.0625rem var(--sans);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+
+.install button:active {
+  transform: scale(0.97);
+}
+
+.install button:hover {
+  background: var(--bone);
+}
+
+.title {
+  text-align: center;
+}
+
+.title p {
+  max-width: 40rem;
+  margin: 1rem auto 0;
+}
+
+/* One color for each part, from its block to its line in the prompt */
+
+.p-role {
+  --part: var(--clay);
+}
+
+.p-customer {
+  --part: var(--moss);
+}
+
+.p-policies {
+  --part: var(--ochre);
+}
+
+.p-tone {
+  --part: var(--terracotta);
+}
+
+.composer {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
-  gap: 2rem clamp(2rem, 4vw, 4rem);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2.25rem, 4.5vw, 5rem);
+  padding: 0 var(--gutter);
+}
+
+.composer h2 {
+  margin-bottom: 0.75rem;
+  font-size: 2.25rem;
+  line-height: 1;
+}
+
+.composer pre {
+  padding: 0;
+  background: none;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.composer b {
+  color: var(--part);
+  font-weight: 600;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wires path {
+  fill: none;
+  stroke: var(--part);
+  stroke-width: 3;
+}
+
+/* On load, each line goes from the part to the composition, and from there to the prompt */
+
+.wires .draw {
+  animation: draw 300ms var(--ease-out) backwards;
+}
+
+.wires .draw.leg-2 {
+  animation-delay: 300ms;
+}
+
+@keyframes draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bricks {
+  display: grid;
+  gap: 6px;
+}
+
+.brick {
+  background: var(--loam);
+}
+
+.brick {
+  position: relative;
+  padding: 0.6rem 0.9rem;
+}
+
+.brick:has(input:not(:checked)) {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--loam);
+}
+
+.brick:has(input:not(:checked)) pre {
+  color: var(--dust);
+}
+
+.brick input {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.8rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--part);
+  cursor: pointer;
+}
+
+.composer .card {
+  background: var(--loam);
+  padding: 0.9rem 1rem;
+}
+
+/* A value keeps its color from the schema to the call */
+
+.composer .v-free {
+  color: var(--free);
+}
+
+.composer .v-pro {
+  color: var(--pro);
+}
+
+.composer .v-gold {
+  color: var(--flaw);
+}
+
+.recipe select {
+  padding: 0 0.1rem;
+  background: var(--umber);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.slots {
+  margin: 0.15rem 0 0.15rem 2.1rem;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  cursor: grab;
+  user-select: none;
+}
+
+.slot code {
+  font-size: 0.875rem;
+}
+
+.slot button {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--part);
+  cursor: inherit;
+  touch-action: none;
+}
+
+.down {
+  margin: 4px auto;
+  color: var(--dust);
+}
+
+/* The final text: the only white card */
+
+.paper {
+  padding: 1rem 1.1rem;
+  background: #fffaf0;
+  color: var(--umber);
+}
+
+.paper:has(.error:not([hidden])) {
+  background: var(--flaw-ground);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  font: 500 0.9375rem/1.4 var(--mono);
+}
+
+.held {
+  opacity: 0.45;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 6;
+  margin: 0;
+  box-shadow: 0 18px 30px rgb(0 0 0 / 0.45);
+  cursor: grabbing;
+  pointer-events: none;
+  rotate: -1.5deg;
+}
+
+.slot.ghost {
+  background: var(--loam);
+}
+
+/* The blocks: each one plugs into the next */
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+#overview {
+  scroll-margin-top: 4.5rem;
+}
+
+.blocks {
+  padding: clamp(5rem, 10vw, 9rem) var(--gutter) 0;
+}
+
+.blocks > h2 {
+  max-width: 14em;
+}
+
+.chain {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 2.5rem 0 clamp(2.5rem, 5vw, 4.5rem);
+}
+
+.k1 {
+  --block: var(--clay);
+}
+
+.k2 {
+  --block: var(--moss);
+}
+
+.k3 {
+  --block: var(--ochre);
+}
+
+.k4 {
+  --block: var(--terracotta);
+}
+
+.k5 {
+  --block: var(--bone);
+}
+
+/* Not a part of the prompt, so it has no color of its own */
+
+.k6 {
+  --block: #443329;
+}
+
+.chain li,
+.block {
+  --join-color: color-mix(in srgb, var(--block), var(--umber) 35%);
+  position: relative;
+  background: var(--block);
+  color: var(--umber);
+}
+
+.k6 {
+  color: var(--bone) !important;
+}
+
+.chain a {
+  display: block;
+  padding: 0.8rem 0.5rem 1rem 1.4rem;
+  font: 600 clamp(1.6rem, 2.6vw, 2.75rem) / 0.95 var(--display);
+  text-decoration: none;
+}
+
+.chain b {
+  font-weight: inherit;
+}
+
+.chain a:hover b {
+  text-decoration: underline;
+}
+
+.chain span {
+  display: block;
+  margin-bottom: 0.2rem;
+  font: 500 1.375rem/1 var(--display);
+}
+
+.chain li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 9px);
+  left: 100%;
+  z-index: 1;
+  width: 10px;
+  height: 18px;
+  background: var(--block);
+}
+
+.block {
+  padding: clamp(2.25rem, 3.4vw, 3rem) clamp(1rem, 3vw, 2.75rem) clamp(2rem, 3.4vw, 3.25rem);
+  scroll-margin-top: 4.5rem;
+}
+
+.block:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: clamp(1rem, 3vw, 2.75rem);
+  z-index: 1;
+  width: clamp(4rem, 8vw, 7rem);
+  height: 20px;
+  background: var(--block);
+}
+
+.block header {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem clamp(1.5rem, 3vw, 2.75rem);
   align-items: start;
-  padding: clamp(4rem, 9vw, 8rem) var(--gutter) 0;
+  margin-bottom: 1.75rem;
 }
 
-.claim p {
-  max-width: 34rem;
-  margin-top: 1.25rem;
-  color: var(--soft);
+/* The same order as in the row of blocks: the number, then the title */
+
+.n {
+  display: block;
+  margin-bottom: 0.5rem;
+  font: 500 1.5rem/1 var(--display);
 }
 
-.claim.wide {
-  grid-template-columns: minmax(0, 1fr);
+h3 {
+  font-size: clamp(2.75rem, 5vw, 4.5rem);
+  font-weight: 600;
+  line-height: 0.85;
+}
+
+.what {
+  margin-top: 0.6rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.why {
+  max-width: 36rem;
+  text-wrap: pretty;
 }
 
 pre {
+  min-width: 0;
   margin: 0;
-  padding: 1.5rem;
+  padding: 1.35rem 1.5rem;
   overflow-x: auto;
-  border: 1px solid var(--line);
-  background: var(--raised);
+  background: var(--umber);
+  color: var(--bone);
   scrollbar-color: var(--line) transparent;
 }
 
-pre .s {
-  color: var(--teal);
+.s {
+  color: var(--ochre);
+}
+
+.f {
+  color: var(--call);
 }
 
 pre .c {
-  color: var(--soft);
+  color: var(--dust);
+}
+
+pre.out,
+pre.error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre.out {
+  background: #fffaf0;
+  color: var(--umber);
 }
 
 pre.error {
-  border-color: var(--bad-ground);
-  background: var(--bad-ground);
-  color: var(--bad);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  background: var(--flaw-ground);
+  color: var(--flaw);
+}
+
+.io {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+}
+
+.io > pre + pre:not(.diff) {
+  align-self: center;
+}
+
+.outs {
+  display: grid;
+  gap: 1rem;
+  align-self: center;
+  min-width: 0;
+}
+
+.io > pre:has(+ .outs) {
+  align-self: center;
+}
+
+/* What a step adds to the component */
+
+.new {
+  display: block;
+  margin-inline: -1.5rem;
+  padding-inline: calc(1.5rem - 4px) 1.5rem;
+  border-left: 4px solid var(--ochre);
+  background: var(--loam);
+}
+
+/* The code plugs into its result */
+
+.io > pre:first-child:not(.diff) {
+  position: relative;
+}
+
+.io:has(> .out, > .error, > .outs) {
+  background: linear-gradient(var(--join-color), var(--join-color)) center / 33% 5px no-repeat;
+}
+
+.block h4 {
+  margin-bottom: 0.5rem;
+}
+
+/* One component, plugged into two compositions. Its color marks it everywhere */
+
+.reuse {
+  --join: clamp(1.5rem, 3vw, 2.75rem);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--join);
+}
+
+.source {
+  position: relative;
+  grid-column: 1 / -1;
+}
+
+.source label {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
+  color: var(--ochre);
+  font-weight: 600;
+}
+
+.source input {
+  max-width: calc(100% - 16ch);
+  padding: 0.1rem 0.5ch;
+  border: 0;
+  border-radius: 0;
+  background: var(--ochre);
+  color: var(--umber);
+  caret-color: var(--umber);
+  font: inherit;
+}
+
+.source input:focus-visible {
+  outline: 2px solid var(--umber);
+  outline-offset: -4px;
+}
+
+/* On a phone, the template goes on its own line */
+
+.wrap {
+  display: none;
+}
+
+.use {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--join);
+}
+
+/* The lines: from the component to each composition, and from there to its prompt */
+
+.use {
+  position: relative;
+}
+
+.use > pre {
+  grid-area: 1 / 1;
+}
+
+.use > .out {
+  grid-area: 2 / 1;
+}
+
+.use::before,
+.use::after {
+  content: '';
+  width: 5px;
+  height: var(--join);
+  background: var(--join-color);
+  transform-origin: top;
+  transition: transform 350ms var(--ease-out);
+}
+
+.use::before {
+  position: absolute;
+  bottom: 100%;
+  left: 2.5rem;
+}
+
+.use::after {
+  grid-area: 2 / 1;
+  margin: calc(-1 * var(--join)) 0 0 2.5rem;
+  transition-delay: 250ms;
+}
+
+.use.waiting::before,
+.use.waiting::after {
+  transform: scaleY(0);
+}
+
+mark {
+  background: var(--ochre);
+  color: var(--umber);
+}
+
+.out mark {
+  display: block;
+  margin-inline: -1.5rem;
+  padding-inline: 1.5rem;
+}
+
+/* More of the same block: a title and its text, level with the code and its result */
+
+.sub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem clamp(1.5rem, 3vw, 2.75rem);
+  align-items: baseline;
+  margin-top: clamp(2rem, 3vw, 2.75rem);
+  padding-top: 1.25rem;
+  border-top: 2px solid;
+}
+
+.block .sub h4 {
+  margin: 0;
+  font: 600 2rem/1 var(--display);
+}
+
+.sub > pre,
+.sub .io {
+  grid-column: 1 / -1;
+}
+
+.block :focus-visible,
+.start :focus-visible,
+.chain :focus-visible {
+  outline-color: var(--umber);
+}
+
+.k6 :focus-visible {
+  outline-color: var(--bone);
+}
+
+/* Inside the cell, because the next one covers its edge */
+
+.chain :focus-visible {
+  outline-offset: -6px;
 }
 
 .diff span {
@@ -330,118 +855,374 @@ pre.error {
 }
 
 .diff .del {
-  background: var(--bad-ground);
-  color: var(--bad);
+  background: var(--flaw-ground);
+  color: var(--flaw);
 }
 
 .diff .add {
-  background: var(--shared);
-  color: var(--teal);
+  background: #2b3120;
+  color: var(--moss);
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem;
-}
-
-.pair > div {
-  min-width: 0;
-}
-
-.pair h3 {
-  margin-bottom: 0.75rem;
-  color: var(--text);
-  font: 700 1.25rem/1.3 var(--sans);
-}
-
-/* Close */
-
-.start {
-  margin-top: clamp(5rem, 11vw, 10rem);
-  padding: clamp(3.5rem, 8vw, 7rem) var(--gutter);
-  background: var(--teal);
-  color: var(--ground);
-}
-
-.start p {
-  max-width: 36rem;
-  margin-top: 1.25rem;
-}
-
-.start a {
-  color: inherit;
-  font-weight: 700;
-}
-
-.start :focus-visible {
-  outline-color: var(--ground);
-}
-
-.start ::selection {
-  background: var(--ground);
-  color: var(--teal);
-}
-
-.start ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 2.5rem;
-  margin: 2rem 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 1.25rem;
-}
+/* Footer: the logo, built from its own cells. One color for each letter */
 
 footer {
-  padding: 2rem var(--gutter);
-  color: var(--soft);
+  overflow-x: clip;
+  padding: clamp(6rem, 12vw, 11rem) var(--gutter) 2.5rem;
+  text-align: center;
+}
+
+.last {
+  max-width: 19em;
+  margin-inline: auto;
+  font: 500 clamp(2rem, 3.6vw, 3.25rem) / 1 var(--display);
+  text-wrap: balance;
+}
+
+/* The logo, built from its own squares */
+
+.art {
+  display: block;
+  width: 86%;
+  height: auto;
+  margin: clamp(2.5rem, 6vw, 6rem) auto clamp(2rem, 4vw, 4rem);
+  overflow: visible;
+}
+
+.art rect {
+  transition: transform 700ms var(--ease-out);
+}
+
+.prompt {
+  fill: #f1e5d3;
+}
+
+.type {
+  fill: #dd7248;
+}
+
+.shared {
+  fill: #b9512f;
+}
+
+.terms {
+  color: var(--dust);
+  font-size: 1.0625rem;
+}
+
+/* Guide */
+
+.guide {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 46rem) minmax(0, 13rem);
+  justify-content: space-between;
+  gap: clamp(2rem, 4vw, 4rem);
+  padding: clamp(2rem, 4vw, 4rem) var(--gutter) 0;
+}
+
+.guide aside {
+  position: sticky;
+  top: 5.5rem;
+  align-self: start;
+}
+
+.chapters a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  padding: 0.45rem 0.8rem;
+  text-decoration: none;
+}
+
+.chapters span {
+  color: var(--dust);
+  font: 500 1.375rem/1 var(--display);
+}
+
+.chapters a:hover {
+  background: var(--loam);
+}
+
+.chapters a[aria-current] {
+  background: var(--ochre);
+  color: var(--umber);
+  font-weight: 600;
+}
+
+.chapters a[aria-current] span {
+  color: inherit;
+}
+
+.contents {
   font-size: 1rem;
 }
 
+.contents p {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.contents a {
+  display: block;
+  padding-block: 0.25rem;
+  color: var(--dust);
+  text-decoration: none;
+}
+
+.contents a:hover {
+  color: var(--bone);
+  text-decoration: underline;
+}
+
+.article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.article table {
+  overflow-wrap: normal;
+}
+
+.article h1 {
+  margin-bottom: 1.5rem;
+  font-size: clamp(3.75rem, 7vw, 6.5rem);
+}
+
+.article h2 {
+  margin: 3.5rem 0 1rem;
+  font-size: clamp(2.25rem, 3.4vw, 3rem);
+}
+
+.article :is(h2, h3, h4) {
+  scroll-margin-top: 5.5rem;
+}
+
+.article :is(p, ul, ol, pre, .table) {
+  margin-bottom: 1.25rem;
+}
+
+.article :is(ul, ol) {
+  padding-left: 1.4rem;
+  list-style: disc;
+}
+
+.article ol {
+  list-style: decimal;
+}
+
+.article li {
+  margin-bottom: 0.4rem;
+}
+
+.article pre {
+  background: var(--loam);
+}
+
+.article :not(pre) > code {
+  padding: 0.1em 0.35em;
+  background: var(--loam);
+  color: var(--ochre);
+  font-size: 0.875em;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+th,
+td {
+  padding: 0.7rem 1rem 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4rem;
+}
+
+.turn a {
+  padding: 1rem 1.25rem 1.2rem;
+  background: var(--clay);
+  color: var(--umber);
+  text-decoration: none;
+}
+
+.turn a:last-child {
+  grid-column: 2;
+  background: var(--moss);
+  text-align: right;
+}
+
+.turn a:hover {
+  background: var(--bone);
+}
+
+.turn strong {
+  display: block;
+  font: 600 2.25rem/1 var(--display);
+}
+
+.source {
+  margin-top: 1.5rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 79.99rem) {
+  .composer pre,
+  .slot code,
+  .line {
+    font-size: 0.75rem;
+  }
+
+  .brick {
+    padding-inline: 0.6rem;
+  }
+}
+
+@media (min-width: 40.01rem) and (max-width: 75rem) {
+  .block pre code {
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 75rem) {
+  .top nav {
+    gap: 1.1rem;
+  }
+
+  .guide {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+
+  .contents {
+    display: none;
+  }
+}
+
 @media (max-width: 60rem) {
-  .pitch,
-  .claim,
-  .pair {
+  .top {
+    grid-template-columns: 1fr auto;
+  }
+
+  .top .install {
+    display: none;
+  }
+
+  .hero .install {
+    display: flex;
+    width: fit-content;
+    margin: 1.75rem auto 0;
+  }
+
+  .guide {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pitch .install {
-    justify-self: start;
-    max-width: 100%;
+  .guide aside {
+    position: static;
   }
 
-  .demo {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .composer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
   }
 
-  .demo .edit {
-    grid-column: 1 / -1;
+  .chain {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .demo .edit + * {
-    border-left: 0;
+  .chain a {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .chain li:not(:last-child)::after {
+    top: 100%;
+    left: 1rem;
+    width: 28px;
+    height: 7px;
+  }
+
+  .block header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .io,
+  .sub,
+  .reuse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source {
+    background: var(--umber);
+  }
+
+  .source label {
+    position: static;
+    display: block;
+    padding: 0 0.7rem 1rem;
+  }
+
+  .sub {
+    row-gap: 0.75rem;
+  }
+
+  .io:has(> .out, > .error, > .outs) {
+    gap: 20px;
+    background: linear-gradient(var(--join-color), var(--join-color)) 2rem 50% / 5px 90% no-repeat;
+  }
+
+  .outs,
+  .io > pre:has(+ .outs),
+  .io > pre + pre:not(.diff) {
+    align-self: stretch;
   }
 }
 
 @media (max-width: 40rem) {
-  .demo {
-    grid-template-columns: minmax(0, 1fr);
+  .top {
+    gap: 1rem;
   }
 
-  .demo > * + * {
-    border-top: 1px solid var(--line);
-    border-left: 0;
+  .top img {
+    width: 112px;
   }
 
-  .demo > *,
-  pre {
-    padding: 1.1rem;
+  .top nav {
+    gap: 1.1rem;
+    font-size: 1rem;
   }
 
-  .diff span {
-    margin-inline: -1.1rem;
-    padding-inline: 1.1rem;
+  .top nav a:first-child,
+  .github span {
+    display: none;
+  }
+
+  .chapters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .turn a {
+    padding-inline: 0.8rem;
+  }
+
+  .turn strong {
+    font-size: 1.625rem;
   }
 
   code,
@@ -449,22 +1230,159 @@ footer {
     font-size: 0.75rem;
   }
 
-  textarea {
+  .block {
+    padding-inline: 0.6rem;
+  }
+
+  .block:not(:last-child)::after {
+    left: 0.6rem;
+  }
+
+  .composer pre {
+    font-size: 0.71875rem;
+  }
+
+  .slot code,
+  .line {
+    font-size: 0.8125rem;
+  }
+
+  .recipe select {
     font-size: 1rem;
   }
 
-  .install code {
-    padding-inline: 0.8rem;
+  pre {
+    padding: 1rem 0.7rem;
   }
 
-  button {
-    min-width: 4.5rem;
-    padding-inline: 0.8rem;
+  .wrap {
+    display: inline;
+  }
+
+  .source input {
+    max-width: calc(100% - 7ch);
+  }
+
+  .new,
+  .out mark,
+  .diff span {
+    margin-inline: -0.7rem;
+    padding-inline: 0.7rem;
+  }
+
+  .new {
+    padding-left: calc(0.7rem - 4px);
+  }
+
+  .diff span {
+    margin-inline: -0.7rem;
+    padding-inline: 0.7rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .prompt .changed {
+  .github svg:last-child,
+  .install button,
+  .art rect {
+    transition: none;
+  }
+
+  .install button:active {
+    transform: none;
+  }
+
+  .wires .draw {
     animation: none;
+  }
+}
+
+/* The same prompt, in the three model APIs */
+
+.apis {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.block h5 {
+  margin-bottom: 0.5rem;
+}
+
+.apis > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+
+@media (min-width: 78rem) {
+  .apis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .apis code {
+    font-size: 0.875rem;
+  }
+}
+
+/* The field of squares behind the hero and the footer (pixels.js) */
+
+.pixels {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pixels canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+footer {
+  position: relative;
+  isolation: isolate;
+}
+
+footer .pixels {
+  height: 100%;
+}
+
+.top:not(.scrolled):has(~ main .composer) {
+  background: none;
+}
+
+/* Each block: a soft light from the left, and the same squares in the other corner */
+
+.block {
+  --glow: color-mix(in oklab, var(--block), #fff 32%);
+  background-image: url('/corner.svg'), radial-gradient(75% 60rem at 0 0, var(--glow), transparent);
+  background-position:
+    100% 0,
+    0 0;
+  background-repeat: no-repeat;
+}
+
+/* White would turn the terracotta pink */
+
+.block.k4 {
+  --glow: color-mix(in oklab, var(--block), var(--ochre) 45%);
+}
+
+.block.k5 {
+  --glow: color-mix(in oklab, var(--block), var(--clay) 38%);
+}
+
+.block.k6 {
+  --glow: color-mix(in oklab, var(--block), var(--clay) 24%);
+}
+
+@media (max-width: 40rem) {
+  .block {
+    background-size:
+      480px auto,
+      auto;
   }
 }
