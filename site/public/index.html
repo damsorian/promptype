@@ -4,14 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#1b1310" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/design-system/assets/Logos/promptype-icon.svg" type="image/svg+xml" />
     <link
       rel="preload"
-      href="/fonts/handjet-latin-wght-normal.woff2"
+      href="/design-system/fonts/handjet-latin-wght-normal.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
+    <link rel="stylesheet" href="/design-system/tokens.css" />
+    <link rel="stylesheet" href="/design-system/components/bundle.css" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/site.js" defer></script>
     <script src="/pixels.js" defer></script>
@@ -71,7 +73,13 @@
     <div class="pixels" data-until="#overview" aria-hidden="true"></div>
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      <a class="home" href="/"><img src="/logo.svg" alt="Promptype" width="444" height="76" /></a>
+      <a class="home" href="/"
+        ><img
+          src="/design-system/assets/Logos/promptype-dark.svg"
+          alt="Promptype"
+          width="444"
+          height="76"
+      /></a>
       <div class="install">
         <code>npm install promptype zod</code
         ><button type="button" data-copy aria-live="polite">Copy</button>
@@ -234,28 +242,28 @@ const prompt = refundsAgent
         <h2>From one component to your agent’s prompt</h2>
         <nav aria-label="Blocks">
           <ol class="chain">
-            <li class="k1">
+            <li class="tone-clay">
               <a href="#component"><span>01</span><b>Component</b></a>
             </li>
-            <li class="k2">
+            <li class="tone-moss">
               <a href="#composition"><span>02</span><b>Composition</b></a>
             </li>
-            <li class="k3">
+            <li class="tone-ochre">
               <a href="#pattern"><span>03</span><b>Pattern</b></a>
             </li>
-            <li class="k4">
+            <li class="tone-terracotta">
               <a href="#registry"><span>04</span><b>Registry</b></a>
             </li>
-            <li class="k5">
+            <li class="tone-bone">
               <a href="#build"><span>05</span><b>Build</b></a>
             </li>
-            <li class="k6">
+            <li class="tone-bark">
               <a href="#integrate"><span>06</span><b>Integrate</b></a>
             </li>
           </ol>
         </nav>
         <ol class="stack">
-          <li class="block k1" id="component">
+          <li class="block tone-clay" id="component">
             <header>
               <div>
                 <span class="n" aria-hidden="true">01</span>
@@ -364,7 +372,7 @@ orders.<span class="f">render</span>({
               </div>
             </section>
           </li>
-          <li class="block k2" id="composition">
+          <li class="block tone-moss" id="composition">
             <header>
               <div>
                 <span class="n" aria-hidden="true">02</span>
@@ -541,7 +549,7 @@ refund.<span class="f">build</span>({ paid: 20, refund: 50 });</code></pre>
               </div>
             </section>
           </li>
-          <li class="block k3" id="pattern">
+          <li class="block tone-ochre" id="pattern">
             <header>
               <div>
                 <span class="n" aria-hidden="true">03</span>
@@ -599,7 +607,7 @@ refund.<span class="f">build</span>({ paid: 20, refund: 50 });</code></pre>
               </section>
             </div>
           </li>
-          <li class="block k4" id="registry">
+          <li class="block tone-terracotta" id="registry">
             <header>
               <div>
                 <span class="n" aria-hidden="true">04</span>
@@ -634,7 +642,7 @@ Customer plan: pro.
 Never promise a refund date.</code></pre>
             </div>
           </li>
-          <li class="block k5" id="build">
+          <li class="block tone-bone" id="build">
             <header>
               <div>
                 <span class="n" aria-hidden="true">05</span>
@@ -694,7 +702,7 @@ npx promptype build</code></pre>
               </div>
             </section>
           </li>
-          <li class="block k6" id="integrate">
+          <li class="block tone-bark" id="integrate">
             <header>
               <div>
                 <span class="n" aria-hidden="true">06</span>

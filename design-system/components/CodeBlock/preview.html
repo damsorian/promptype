@@ -1,0 +1,32 @@
+<!-- @dsCard group="Code" height=533 -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>CodeBlock</title>
+    <link rel="stylesheet" href="../../tokens.css" />
+    <link rel="stylesheet" href="../bundle.css" />
+    <style>
+      body {
+        padding: var(--space-6);
+      }
+      body {
+        display: grid;
+        gap: var(--space-4);
+      }
+    </style>
+  </head>
+  <body>
+    <pre tabindex="0"><code>const policies = <span class="f">createPromptComponent</span>({
+  key: <span class="s">'policies'</span>,
+<span class="new">  template: <span class="s">'Never promise a refund date.'</span>,</span>});
+
+<span class="c">// The final text</span>
+policies.<span class="f">render</span>().content;</code></pre>
+    <pre class="out"><code>Never promise a refund date.</code></pre>
+    <pre class="error"><code>[Promptype] Validation failed for Component "customer"</code></pre>
+    <pre
+      class="diff"
+    ><code><span class="del">- Answer in 80 words.</span><span class="add">+ Answer in under 80 words.</span></code></pre>
+  </body>
+</html>
