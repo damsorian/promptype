@@ -21,6 +21,7 @@
     "lint:ci": "npm run lint:ci --workspaces --if-present",
     "validate": "npm run build && npm run typecheck && npm run lint && npm run test",
     "validate:ci": "npm run build && npm run typecheck && npm run lint:ci && npm run test:coverage && npm run cli:cases && npm run cli:cases:error && npm run site:build",
+    "design:build": "node design-system/build.mjs",
     "site:build": "node site/build.mjs",
     "site:dev": "npm run site:build && npx wrangler@4.177.0 dev --cwd site",
     "site:deploy": "npm run site:build && npx wrangler@4.177.0 deploy --cwd site",

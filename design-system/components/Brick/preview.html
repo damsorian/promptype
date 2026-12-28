@@ -1,0 +1,46 @@
+<!-- @dsCard group="Composition" height=249 -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>Brick</title>
+    <link rel="stylesheet" href="../../tokens.css" />
+    <link rel="stylesheet" href="../bundle.css" />
+    <style>
+      body {
+        padding: var(--space-6);
+      }
+      .bricks {
+        max-width: 34rem;
+      }
+      .brick pre {
+        padding: 0;
+        background: none;
+        font-size: 0.875rem;
+        line-height: 1.4;
+      }
+      .brick b {
+        color: var(--part);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <ul class="bricks">
+      <li class="brick" style="--part: var(--clay)">
+        <pre>const <b>role</b> = <span class="f">createPromptComponent</span>({
+  key: 'role',
+  template: <b>'You are the refunds agent.'</b>,
+});</pre>
+        <input type="checkbox" aria-label="Use role" checked />
+      </li>
+      <li class="brick" style="--part: var(--terracotta)">
+        <pre>const <b>tone</b> = <span class="f">createPromptComponent</span>({
+  key: 'tone',
+  template: <b>'Answer in under 80 words.'</b>,
+});</pre>
+        <input type="checkbox" aria-label="Use tone" />
+      </li>
+    </ul>
+  </body>
+</html>

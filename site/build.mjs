@@ -1,11 +1,13 @@
 // Builds what the site takes from the repository, next to the files edited by hand in public/:
+// - /design-system/: the tokens, components, fonts and images of the design system
 // - /guide/: a page for each file of docs/learn, with the head, header and footer of index.html
 // - index.md of each page, llms.txt and llms-full.txt: the same content for AI agents
 // - sitemap.xml and 404.html
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { marked } from 'marked';
+import { checkTokensCss } from '../design-system/build.mjs';
 import { GUIDE_SUMMARY, PAGES } from './pages.mjs';
 
 const SITE_URL = 'https://promptype.ai';
@@ -14,6 +16,8 @@ const SOURCE_URL = `${REPOSITORY_URL}/blob/main/docs/learn`;
 const rootDir = join(import.meta.dirname, '..');
 const docsDir = join(rootDir, 'docs/learn');
 const publicDir = join(import.meta.dirname, 'public');
+const designSystemDir = join(rootDir, 'design-system');
+const DESIGN_SYSTEM_FILES = ['tokens.css', 'components/bundle.css', 'fonts', 'assets'];
 
 const CODE_TOKENS =
   /\/\/[^\n]*|'[^'\n]*'|`[^`]*`|\b(?:createPromptComponent|createPromptComposition|createCompositionPattern|Promptype)\b(?=\()|(?<=\.)(?:render|build|asString|asMessages|getComposition)\b(?=\()/g;
@@ -269,6 +273,15 @@ ${urls.join('\n')}
 const files = readdirSync(docsDir).filter((file) => file.endsWith('.md'));
 const pages = files.sort().map(readPage);
 const write = (path, content) => writeFileSync(join(publicDir, path), content);
+
+checkTokensCss();
+rmSync(join(publicDir, 'design-system'), { recursive: true, force: true });
+for (const path of DESIGN_SYSTEM_FILES) {
+  cpSync(join(designSystemDir, path), join(publicDir, 'design-system', path), {
+    recursive: true,
+    filter: (source) => !source.endsWith('.md'),
+  });
+}
 
 rmSync(join(publicDir, 'guide'), { recursive: true, force: true });
 for (const [index, page] of pages.entries()) {

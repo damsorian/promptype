@@ -1,0 +1,101 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cover</title>
+    <link rel="stylesheet" href="../../tokens.css" />
+    <link rel="stylesheet" href="../bundle.css" />
+    <style>
+      .cover {
+        position: relative;
+        width: 960px;
+        height: 288px;
+        overflow: hidden;
+        background: var(--umber);
+      }
+      .cover svg {
+        position: absolute;
+        inset: 0;
+      }
+      .cover div {
+        position: absolute;
+        bottom: var(--space-6);
+        left: var(--space-6);
+        width: 440px;
+      }
+      .name {
+        color: var(--bone);
+        font: 500 120px/0.9 var(--font-display);
+      }
+      .tagline {
+        margin-top: var(--space-3);
+        color: var(--dust);
+        font: 400 14px/1.4 var(--font-sans);
+      }
+      .clay {
+        fill: var(--clay);
+      }
+      .moss {
+        fill: var(--moss);
+      }
+      .ochre {
+        fill: var(--ochre);
+      }
+      .terracotta {
+        fill: var(--terracotta);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cover">
+      <!--
+  Blocks: clay 192x144, moss 240x120, ochre 228x120, terracotta 132x168, multiples of cell (12px)
+  Arrangement: each block plugs into the next with a tab, as the parts of a prompt do
+  Pattern: squares of the logo on the cell grid, because "the system is made of squares"
+  Scales: cell for every side and pitch, radius-none for every corner
+-->
+      <svg
+        viewBox="0 0 960 288"
+        width="960"
+        height="288"
+        aria-hidden="true"
+        shape-rendering="crispEdges"
+      >
+        <rect class="clay" x="528" y="0" width="192" height="144" />
+        <rect class="moss" x="720" y="0" width="240" height="120" />
+        <rect class="terracotta" x="828" y="120" width="132" height="84" />
+        <rect class="terracotta" x="888" y="204" width="72" height="84" />
+        <rect class="ochre" x="600" y="168" width="228" height="120" />
+        <rect class="clay" x="624" y="144" width="60" height="24" />
+        <rect class="moss" x="756" y="120" width="48" height="48" />
+        <rect class="clay" x="516.4" y="60.4" width="11.2" height="11.2" />
+        <rect class="clay" x="492.4" y="84.4" width="11.2" height="11.2" />
+        <rect class="clay" x="504.4" y="108.4" width="11.2" height="11.2" />
+        <rect class="clay" x="516.4" y="84.4" width="11.2" height="11.2" />
+        <rect class="clay" x="516.4" y="108.4" width="11.2" height="11.2" />
+        <rect class="clay" x="504.4" y="72.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="588.4" y="204.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="576.4" y="228.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="588.4" y="228.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="564.4" y="240.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="588.4" y="252.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="576.4" y="204.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="588.4" y="180.4" width="11.2" height="11.2" />
+        <rect class="ochre" x="552.4" y="216.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="828.4" y="204.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="840.4" y="216.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="828.4" y="228.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="852.4" y="204.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="864.4" y="228.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="828.4" y="252.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="876.4" y="204.4" width="11.2" height="11.2" />
+        <rect class="terracotta" x="840.4" y="240.4" width="11.2" height="11.2" />
+      </svg>
+      <div>
+        <p class="name">Promptype</p>
+        <p class="tagline">Compose prompts from typed parts.</p>
+      </div>
+    </div>
+  </body>
+</html>
