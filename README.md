@@ -476,7 +476,7 @@ Each guide stands on its own. The numbers are the reading order.
 | [06 Multi-step prompts](docs/learn/06_multi_step_prompts.md) | Prompts that use the response of the previous one  |
 | [07 Integrations](docs/learn/07_integrations.md)             | OpenAI, Gemini, Claude, LangChain, Mastra          |
 
-To run a complete project, see [examples/basic](examples/basic). Upgrading from 1.x? See the [changelog](packages/core/CHANGELOG.md).
+To run a complete project, see [examples/basic](examples/basic). Upgrading from an earlier version? See the [changelog](packages/core/CHANGELOG.md).
 
 ---
 

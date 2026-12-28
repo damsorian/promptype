@@ -734,16 +734,6 @@ describe('generatePreviews', () => {
 
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });
-
-    it('should keep every component in the preview with messageRoles', async () => {
-      const composition = createPromptComposition({
-        id: 'a',
-        components: [instructions, note],
-        messageRoles: { instructions: 'user' },
-      });
-
-      expect(await preview(composition)).toBe('Be brief.\nA note.\n');
-    });
   });
 
   describe('context', () => {
@@ -784,25 +774,6 @@ describe('generatePreviews', () => {
       });
 
       expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
-    });
-
-    it('should give the context to a component without contextSchema', async () => {
-      const untyped = createPromptComposition({
-        id: 'a',
-        components: [
-          createPromptComponent({
-            key: 'plan',
-            template: ({ context }) => `Plan: ${String(context?.['plan'])}`,
-          }),
-        ],
-      });
-
-      await generatePreviews(registryOf({ composition: untyped, context: { plan: 'pro' } }), {
-        outdir,
-        metadata: false,
-      });
-
-      expect(await read('a_placeholder.txt')).toBe('Plan: pro\n');
     });
   });
 });

@@ -19,14 +19,6 @@ export type IsOptionalInput<TInput> = unknown extends TInput
     : false;
 
 /**
- * The context that a component receives: typed with a `contextSchema`, any record without it.
- * @internal
- */
-export type ContextInput<TContext extends ZodRawShape> = string extends keyof TContext
-  ? Record<string, unknown>
-  : z.input<ZodObject<TContext>>;
-
-/**
  * The arguments of `render()`. Each one is optional when it has no required field.
  */
 export type RenderArgs<TInput, TContextInput> = EmptyShape extends TContextInput
@@ -69,14 +61,15 @@ export type TemplateFunctionParams<
 > = TemplateInputParams<TSchema> & TemplateContextParams<TContext>;
 
 /**
- * The context of a template: validated with a `contextSchema`, any record without it.
+ * The context of a template: the validated fields of `contextSchema`. Without it there is
+ * no `context`, so a template cannot read a value that nothing checks.
  *
  * @example
  * // contextSchema: z.object({ language: z.enum(['English', 'Spanish']) })
  * template: ({ context }) => `Answer in ${context.language}.`
  */
-export type TemplateContextParams<TContext extends ZodRawShape> = string extends keyof TContext
-  ? { context?: Record<string, unknown> }
+export type TemplateContextParams<TContext extends ZodRawShape> = keyof TContext extends never
+  ? unknown
   : { context: z.infer<ZodObject<TContext>> };
 
 /**
@@ -146,8 +139,8 @@ export interface PromptComponentConfig<
 
   /**
    * A Zod schema for the `context` fields that the template uses.
-   * With it, the template gets a typed and validated context with only these fields.
-   * Without it, the template gets the whole context as it is, not validated.
+   * The template gets a typed and validated context with only these fields.
+   * Optional - if not provided, the template gets no context.
    *
    * @example
    * contextSchema: z.object({ language: z.enum(['English', 'Spanish']) })
@@ -201,6 +194,12 @@ export interface PromptComponent<
   readonly schema: ZodObject<TSchema>;
 
   /**
+   * The Zod schema of the `context` fields that the template uses.
+   * Always defined (defaults to empty object schema if not provided in config).
+   */
+  readonly contextSchema: ZodObject<TContext>;
+
+  /**
    * Renders the component with validated data and returns result with metadata.
    *
    * **Called internally by `composition.build()`**
@@ -243,6 +242,6 @@ export interface PromptComponent<
    * const prompt = composition.build(data);
    */
   render(
-    ...args: RenderArgs<z.input<ZodObject<TSchema>>, ContextInput<TContext>>
+    ...args: RenderArgs<z.input<ZodObject<TSchema>>, z.input<ZodObject<TContext>>>
   ): ComponentRenderResult;
 }

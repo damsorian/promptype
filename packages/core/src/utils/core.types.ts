@@ -32,8 +32,8 @@ export interface ChatMessage {
 /**
  * Build options for prompt composition rendering.
  *
- * @property context - Runtime context for all components. Each `contextSchema` validates the
- *   fields that it declares; a component without one gets the whole object, not validated.
+ * @property context - Runtime context for all components. Each component gets the
+ *   fields that its `contextSchema` declares, validated.
  *
  * @example
  * ```typescript

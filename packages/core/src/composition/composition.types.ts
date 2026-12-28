@@ -101,12 +101,13 @@ type ItemRole<TItem> = TItem extends RoleGroup ? TItem['role'] : 'system';
  */
 type MergeShapes<
   TComponents extends readonly ComposableComponent[],
+  TKey extends 'schema' | 'contextSchema' = 'schema',
   TShape extends ZodRawShape = EmptyShape,
 > = TComponents extends readonly [
   infer THead extends ComposableComponent,
   ...infer TRest extends readonly ComposableComponent[],
 ]
-  ? MergeShapes<TRest, Omit<TShape, keyof THead['schema']['shape']> & THead['schema']['shape']>
+  ? MergeShapes<TRest, TKey, Omit<TShape, keyof THead[TKey]['shape']> & THead[TKey]['shape']>
   : TShape;
 
 /**
@@ -129,35 +130,14 @@ export type InferredSchema<TComponents extends readonly CompositionItem[]> = Zod
 >;
 
 /**
- * Merges the context shapes of `TComponents`, without those that declare no `contextSchema`.
- * @internal
- */
-type MergeContextShapes<
-  TComponents extends readonly ComposableComponent[],
-  TShape extends ZodRawShape = EmptyShape,
-> = TComponents extends readonly [
-  infer THead extends ComposableComponent,
-  ...infer TRest extends readonly ComposableComponent[],
-]
-  ? MergeContextShapes<TRest, MergeContextShape<TShape, NonNullable<THead['contextSchema']>>>
-  : TShape;
-
-/** @internal */
-type MergeContextShape<
-  TShape extends ZodRawShape,
-  TSchema extends ZodObject<ZodRawShape>,
-> = string extends keyof TSchema['shape']
-  ? TShape
-  : Omit<TShape, keyof TSchema['shape']> & TSchema['shape'];
-
-/**
  * The context of a composition: the fields that its components declare in `contextSchema`.
  * Other fields are allowed, so one context object can serve several compositions.
  */
 export type InferredContext<TComponents extends readonly CompositionItem[]> =
   number extends FlatComponents<TComponents>['length']
     ? Record<string, unknown>
-    : MergeContextShapes<FlatComponents<TComponents>> extends infer TShape extends ZodRawShape
+    : MergeShapes<FlatComponents<TComponents>, 'contextSchema'> extends infer TShape extends
+          ZodRawShape
       ? keyof TShape extends never
         ? Record<string, unknown>
         : z.input<ZodObject<{ [TKey in keyof TShape]: TShape[TKey] }>> & Record<string, unknown>
@@ -274,16 +254,6 @@ export interface PromptCompositionConfig<
    * @default 'none'
    */
   componentWrapper?: WrapperStyle;
-
-  /**
-   * Component keys mapped to message roles for multi-message output.
-   * When provided, asMessages() will generate multiple messages instead of a single system message.
-   * Components without a role are left out of asMessages(). A key that matches no component throws.
-   * @deprecated Group the components instead: `components: [{ role: 'user', components: [task] }]`.
-   * It cannot be combined with role groups, and the next major version removes it.
-   * @example { role: 'system', task: 'user', examples: 'assistant' }
-   */
-  messageRoles?: Record<string, MessageRole>;
 }
 
 /**
@@ -316,9 +286,8 @@ export interface PromptComposition<
 
   /**
    * The context fields that the components declare in `contextSchema`.
-   * `undefined` when no component declares one.
    */
-  readonly contextSchema?: ZodObject<ZodRawShape>;
+  readonly contextSchema: ZodObject<ZodRawShape>;
 
   /**
    * Builds the final prompt instance with rendered content.

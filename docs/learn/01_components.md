@@ -90,7 +90,7 @@ language.render({}, { language: 'Spanish' }).content;
 
 - The context is the second argument of `render()`, and the `context` option of `build()`.
 - The template gets only the declared fields. String templates read the input, not the context.
-- Without `contextSchema`, a function template gets the whole context and nothing is validated: a missing value prints `undefined`.
+- Without `contextSchema`, a template has no `context`, so it cannot print a value that nothing checks.
 
 Schemas and templates are synchronous. Load data first, then pass it as input.
 

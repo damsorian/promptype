@@ -88,15 +88,9 @@ function formatFallbackPreview(
 function renderPrompt(
   composition: BuildTarget['composition'],
   data: Record<string, unknown>,
-  context: Record<string, unknown> | undefined,
+  context: Record<string, unknown>,
 ): string {
-  const prompt = composition.build(data, { context });
-  // With messageRoles, components without a role are only in the text
-  if (composition.messageRoles) {
-    return prompt.asString();
-  }
-
-  const messages = prompt.asMessages();
+  const messages = composition.build(data, { context }).asMessages();
   const [message] = messages;
   if (!message) {
     return '';
@@ -328,9 +322,8 @@ export async function generatePreviews(
     // Analyze fixture completeness
     const analysis = analyzeFixtureStatus(composition.schema, data);
 
-    const contextSchema = composition.contextSchema;
-    const contextAnalysis =
-      contextSchema && analyzeFixtureStatus(contextSchema, target.context ?? {});
+    const context = target.context ?? {};
+    const contextAnalysis = analyzeFixtureStatus(composition.contextSchema, context);
 
     // Capture warning info for incomplete fixtures (logged after file generation).
     let fixtureWarningMessage: string | undefined;
@@ -339,10 +332,9 @@ export async function generatePreviews(
     } else if (analysis.status === 'placeholder') {
       fixtureWarningMessage = 'placeholder fixture (no required inputs provided)';
     }
-    const missingContext = contextAnalysis?.missing ?? [];
     const contextWarningMessage =
-      missingContext.length > 0
-        ? `missing context: ${missingContext.join(', ')} (add it to the registry entry)`
+      contextAnalysis.missing.length > 0
+        ? `missing context: ${contextAnalysis.missing.join(', ')} (add it to the registry entry)`
         : undefined;
 
     const sourceData = data;
@@ -352,9 +344,11 @@ export async function generatePreviews(
       analysis.missing,
     );
 
-    const contextWithPlaceholders = contextSchema
-      ? applyMissingPlaceholders(contextSchema, target.context ?? {}, missingContext)
-      : { data: target.context, unresolved: [] };
+    const contextWithPlaceholders = applyMissingPlaceholders(
+      composition.contextSchema,
+      context,
+      contextAnalysis.missing,
+    );
     unresolved.push(...contextWithPlaceholders.unresolved);
 
     let rendered: string;
@@ -366,7 +360,7 @@ export async function generatePreviews(
       const message = error instanceof Error ? error.message : String(error);
       // A complete fixture must build, and the values an incomplete one has must be valid.
       // Otherwise the cause is a placeholder.
-      const analyses = contextAnalysis ? [analysis, contextAnalysis] : [analysis];
+      const analyses = [analysis, contextAnalysis];
       buildFailed =
         analyses.every(({ status }) => status === 'complete') ||
         analyses.some(({ invalid }) => invalid.length > 0);
@@ -396,7 +390,7 @@ export async function generatePreviews(
     // Add metadata header if enabled
     if (metadata) {
       const fieldsList = listFields(analysis, sourceData);
-      const contextList = contextAnalysis ? listFields(contextAnalysis, target.context ?? {}) : [];
+      const contextList = listFields(contextAnalysis, context);
 
       const header = [
         '---',

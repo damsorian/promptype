@@ -248,6 +248,14 @@ describe('composition build input types', () => {
       );
     });
 
+    it('should have no context in a template without a contextSchema', () => {
+      createPromptComponent({
+        key: 'untyped',
+        // @ts-expect-error context is not declared
+        template: ({ context }) => String(context),
+      });
+    });
+
     it('should accept any context without a contextSchema', () => {
       const plain = createPromptComposition({ id: 'plain', components: [staticComponent] });
       expectTypeOf(plain.build).toBeCallableWith({}, { context: { anything: 1 } });

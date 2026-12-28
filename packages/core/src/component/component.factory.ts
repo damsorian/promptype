@@ -4,7 +4,6 @@ import {
   PromptComponent,
   PromptComponentConfig,
   ComponentRenderResult,
-  TemplateContextParams,
 } from './component.types.js';
 import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
 import { serializeToJson } from './component.serializer.js';
@@ -292,7 +291,7 @@ function _parse<TShape extends ZodRawShape>(
  */
 export function createPromptComponent<
   TSchema extends ZodRawShape = EmptyShape,
-  TContext extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = EmptyShape,
 >(config: PromptComponentConfig<TSchema, TContext>): PromptComponent<TSchema, TContext> {
   // Validate component key format
   validateComponentKey(config.key);
@@ -303,16 +302,14 @@ export function createPromptComponent<
   const {
     key,
     schema = z.object({}) as ZodObject<TSchema>,
-    contextSchema,
+    contextSchema = z.object({}) as ZodObject<TContext>,
     template,
     optimizer,
     description,
   } = config;
 
   _validateFieldNames(key, schema);
-  if (contextSchema) {
-    _validateFieldNames(key, contextSchema);
-  }
+  _validateFieldNames(key, contextSchema);
 
   if (typeof template === 'string') {
     _validatePlaceholders(key, template, schema);
@@ -336,15 +333,11 @@ export function createPromptComponent<
     description,
 
     // --- Methods ---
-    render(data: unknown = {}, context?: Record<string, unknown>): ComponentRenderResult {
+    render(data: unknown = {}, context: unknown = {}): ComponentRenderResult {
       // First, ensure data is valid by parsing. This will throw on failure with enhanced error.
       const label = description ? `Component "${key}" (${description})` : `Component "${key}"`;
       const input = _parse(schema, data, label);
-      const contextParams = {
-        context: contextSchema
-          ? _parse(contextSchema, context ?? {}, `Context of ${label}`)
-          : context,
-      } as TemplateContextParams<TContext>; // The type depends on whether contextSchema is set
+      const validContext = _parse(contextSchema, context, `Context of ${label}`);
 
       // Apply TOON optimization if configured and capture metadata
       const { optimized, metadata } = _convertToText(key, () =>
@@ -353,7 +346,11 @@ export function createPromptComponent<
 
       const content =
         typeof template === 'function'
-          ? template({ input, optimized, ...contextParams })
+          ? template({
+              input,
+              optimized,
+              context: validContext, // Not in the type without a contextSchema
+            })
           : _convertToText(key, () => _renderSimpleTemplate(template, input, optimized));
       if (typeof (content as unknown) !== 'string') {
         throw new Error(

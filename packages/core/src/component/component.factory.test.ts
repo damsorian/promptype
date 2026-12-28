@@ -326,19 +326,16 @@ describe('createPromptComponent', () => {
     expect(result.content).toBe('Alice is 30 years old');
   });
 
-  it('should pass context to function template', () => {
+  it('should pass the input and the context to a function template', () => {
     const component = createPromptComponent({
       key: 'context-template',
       schema: z.object({ name: z.string() }),
-      template: ({ input, context }) => {
-        const greeting = context?.['greeting'];
-        const greetingStr = typeof greeting === 'string' ? greeting : 'Hi';
-        return `${greetingStr}, ${input.name}`;
-      },
+      contextSchema: z.object({ greeting: z.string().default('Hi') }),
+      template: ({ input, context }) => `${context.greeting}, ${input.name}`,
     });
 
-    const result = component.render({ name: 'Bob' }, { greeting: 'Hello' });
-    expect(result.content).toBe('Hello, Bob');
+    expect(component.render({ name: 'Bob' }, { greeting: 'Hello' }).content).toBe('Hello, Bob');
+    expect(component.render({ name: 'Bob' }).content).toBe('Hi, Bob');
   });
 
   it('should name the component when the input is not valid', () => {
@@ -863,21 +860,6 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
   });
 
   describe('edge cases: function templates', () => {
-    it('should handle context as undefined', () => {
-      const component = createPromptComponent({
-        key: 'undefined-context',
-        schema: z.object({ name: z.string() }),
-        template: ({ input, context }) => {
-          const hasContext = context !== undefined;
-          return `${input.name}, context: ${String(hasContext)}`;
-        },
-      });
-
-      // Explicitly pass undefined
-      const result = component.render({ name: 'Alice' }, undefined);
-      expect(result.content).toBe('Alice, context: false');
-    });
-
     it('should safely access non-existent optimized keys', () => {
       const component = createPromptComponent({
         key: 'safe-optimized-access',
