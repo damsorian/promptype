@@ -20,7 +20,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "lint:ci": "npm run lint:ci --workspaces --if-present",
     "validate": "npm run build && npm run typecheck && npm run lint && npm run test",
-    "validate:ci": "npm run build && npm run typecheck && npm run lint:ci && npm run test && npm run cli:cases && npm run cli:cases:error",
+    "validate:ci": "npm run build && npm run typecheck && npm run lint:ci && npm run test:coverage && npm run cli:cases && npm run cli:cases:error",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts",
     "release": "npm run validate:ci && changeset publish",

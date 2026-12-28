@@ -3,7 +3,7 @@ import { createPromptComponent } from '../component';
 import { createPromptComposition } from './composition.factory';
 import { createCompositionPattern } from './pattern/composition-pattern.factory';
 import { RACE_PATTERN } from './pattern/composition-pattern.prebuilt';
-import type { ComposableComponent, WrapperStyle } from './composition.types';
+import type { ComposableComponent, PromptComposition, WrapperStyle } from './composition.types';
 
 describe('createPromptComposition', () => {
   const userComponent = createPromptComponent({
@@ -97,7 +97,11 @@ describe('createPromptComposition', () => {
 
       expect(() =>
         createPromptComposition({ id: 'augmented', components: [countComponent], augmentSchema }),
-      ).toThrow(/augmentSchema of composition "augmented" redefines or removes .* "n"/);
+      ).toThrow(
+        'augmentSchema of composition "augmented" redefines or removes the component field "n".\n' +
+          '> Components render their fields with their own schema, so the change would not reach the prompt.\n' +
+          '> Change the field in the component schema. Use augmentSchema to add fields or rules between fields.',
+      );
     });
 
     it('should reject an augmentSchema that does not return an object schema', () => {
@@ -120,6 +124,33 @@ describe('createPromptComposition', () => {
 
       expect(composition.build({ role: 'a', task: 'b' }).asString()).toBe('You are a a.\nTask: b');
       expect(() => composition.build({ role: 'a', task: 'a' })).toThrow(/Must differ/);
+    });
+
+    it('should apply the rules between fields of a component schema when building', () => {
+      const route = createPromptComponent({
+        key: 'route',
+        schema: z
+          .object({ from: z.string(), to: z.string() })
+          .refine(({ from, to }) => from !== to, 'Must differ'),
+        template: '{{from}}-{{to}}',
+      });
+      const composition = createPromptComposition({ id: 'rule', components: [route] });
+
+      expect(composition.build({ from: 'a', to: 'b' }).asString()).toBe('a-b');
+      expect(() => composition.build({ from: 'a', to: 'a' })).toThrow(
+        /Validation failed for Component "route"[^]*Must differ/,
+      );
+    });
+
+    it('should not turn an absent field into undefined for the component', () => {
+      const note = createPromptComponent({
+        key: 'note',
+        schema: z.object({ note: z.string().exactOptional() }),
+        template: ({ input }) => JSON.stringify(input),
+      });
+      const composition = createPromptComposition({ id: 'absent', components: [note] });
+
+      expect(composition.build({}).asString()).toBe('{}');
     });
 
     it('should give strict and loose components only their fields', () => {
@@ -253,7 +284,11 @@ describe('createPromptComposition', () => {
           id: 'duplicate-keys',
           components: [comp1, comp2],
         });
-      }).toThrow(/Duplicate component key "duplicate-key"/);
+      }).toThrow(
+        'Duplicate component key "duplicate-key" in composition "duplicate-keys".\n' +
+          '> Each component must have a unique key.\n' +
+          '> Consider using descriptive, semantic keys like "context", "instructions", "examples".',
+      );
     });
 
     it.each(['XML', '', null, { after: () => '' }, { before: () => '', after: 'x' }])(
@@ -265,7 +300,10 @@ describe('createPromptComposition', () => {
             components: [taskComponent],
             componentWrapper: componentWrapper as unknown as WrapperStyle,
           }),
-        ).toThrow(/Invalid componentWrapper in composition "wrapper"/);
+        ).toThrow(
+          'Invalid componentWrapper in composition "wrapper".\n' +
+            '> Use "none", "xml", "markdown", "brackets", or an object with a "before" function and an optional "after" function.',
+        );
       },
     );
 
@@ -273,7 +311,9 @@ describe('createPromptComposition', () => {
       const components = [taskComponent];
       const withExtra = { id: 'extra', components, separator: '\n\n' };
 
-      expect(() => createPromptComposition(withExtra)).toThrow(/Unknown option "separator"/);
+      expect(() => createPromptComposition(withExtra)).toThrow(
+        'Unknown option "separator" in composition "extra"',
+      );
       expect(() => createPromptComposition({ components } as never)).toThrow(
         /Invalid composition ID: "undefined"/,
       );
@@ -405,7 +445,9 @@ describe('createPromptComposition', () => {
       'should reject the id %j',
       (id) => {
         expect(() => createPromptComposition({ id, components: [userComponent] })).toThrow(
-          /Invalid composition ID/,
+          `Invalid composition ID: "${id}".\n` +
+            '> IDs must start with a letter and contain only alphanumeric characters, hyphens, or underscores.\n' +
+            '> Examples: "medical-diagnosis", "chat_agent", "codeReview"',
         );
       },
     );
@@ -792,7 +834,9 @@ describe('createPromptComposition', () => {
         components: [field('a', shared), field('b', shared), field('c', z.number())],
       }),
     ).toThrow(
-      /Field "v" has different schemas in components "a" and "c" of composition "conflict"/,
+      'Field "v" has different schemas in components "a" and "c" of composition "conflict".\n' +
+        '> To share the field, declare its schema once and use that constant in both components.\n' +
+        '> Otherwise, rename one of the fields.',
     );
   });
 
@@ -860,12 +904,59 @@ describe('createPromptComposition', () => {
       expect(prompt.asString('user')).toBe('Task: review');
       // @ts-expect-error a role is required
       expect(() => prompt.asString()).toThrow(
-        'Composition "by-role" has role groups, so asString() needs a role',
+        'Composition "by-role" has role groups, so asString() needs a role.\n' +
+          '> Use asString("system"), for example, or asMessages() for the whole prompt.',
       );
       // @ts-expect-error the composition has no assistant group
       expect(() => prompt.asString('assistant')).toThrow(
         /no "assistant" components.\n> Roles: system, user/,
       );
+    });
+
+    it('should keep the order of a conversation with the three roles', () => {
+      const prompt = createPromptComposition({
+        id: 'conversation',
+        components: [
+          { role: 'system', components: [userComponent] },
+          { role: 'user', components: [taskComponent] },
+          { role: 'assistant', components: [rulesComponent] },
+          { role: 'user', components: [moreComponent] },
+        ],
+      }).build({ ...data, more: 'go on' });
+
+      expect(prompt.asMessages()).toEqual([
+        { role: 'system', content: 'You are a doctor.' },
+        { role: 'user', content: 'Task: review' },
+        { role: 'assistant', content: 'Rules: be brief' },
+        { role: 'user', content: 'More: go on' },
+      ]);
+      expect(prompt.asString('user')).toBe('Task: review\nMore: go on');
+      expect(prompt.asString('assistant')).toBe('Rules: be brief');
+    });
+
+    it('should take the system role in asString() without groups, and say when there are no roles', () => {
+      const plain: PromptComposition = createPromptComposition({
+        id: 'plain',
+        components: [taskComponent],
+      });
+      const empty: PromptComposition = createPromptComposition({ id: 'empty', components: [] });
+
+      expect(plain.build(data).asString('system')).toBe('Task: review');
+      expect(() => empty.build({}).asString('system')).toThrow(
+        'Composition "empty" has no "system" components.\n> Roles: (none)',
+      );
+    });
+
+    it('should return new messages in each call, so changing one does not change the prompt', () => {
+      const prompt = createPromptComposition({ id: 'copy', components: [taskComponent] }).build(
+        data,
+      );
+
+      for (const message of prompt.asMessages()) {
+        message.content = 'changed';
+      }
+
+      expect(prompt.asMessages()).toEqual([{ role: 'system', content: 'Task: review' }]);
     });
 
     it('should leave out a group whose components render empty', () => {
@@ -917,7 +1008,13 @@ describe('createPromptComposition', () => {
         [{ role: 'user', components: undefined }],
         'needs an array of components in components[0].components',
       ],
-      ['an unknown role', [{ role: 'developer', components: [] }], 'Invalid role "developer"'],
+      ['a null component', [null], 'components[0] of composition "bad" is not a component'],
+      ['an object without render()', [{ ...taskComponent, render: undefined }], 'not a component'],
+      [
+        'an unknown role',
+        [{ role: 'developer', components: [] }],
+        'Invalid role "developer" in components[0] of composition "bad".\n> Valid roles: system, user, assistant',
+      ],
       ['no role', [{ components: [] }], 'Invalid role "undefined"'],
       [
         'an unknown group option',
@@ -927,7 +1024,7 @@ describe('createPromptComposition', () => {
       [
         'a nested group',
         [{ role: 'user', components: [{ role: 'user', components: [] }] }],
-        'is a role group inside another group',
+        'components[0].components[0] of composition "bad" is a role group inside another group.\n> Put every group in the components of the composition.',
       ],
     ])('should reject components with %s', (_name, components, message) => {
       expect(() =>
@@ -986,6 +1083,33 @@ describe('createPromptComposition', () => {
         // @ts-expect-error French is not an option
         composition.build({}, { context: { language: 'French' } }),
       ).toThrow('Path: language');
+    });
+
+    it('should expose the Zod error of the context as the cause', () => {
+      const composition = createPromptComposition({ id: 'ctx', components: [languageComponent] });
+
+      try {
+        composition.build({}, { context: { language: 'French' as 'English' } });
+        expect.unreachable();
+      } catch (error) {
+        expect((error as Error).cause).toBeInstanceOf(z.ZodError);
+      }
+    });
+
+    it('should apply the rules between the context fields of a component', () => {
+      const route = createPromptComponent({
+        key: 'route',
+        contextSchema: z
+          .object({ from: z.string(), to: z.string() })
+          .refine(({ from, to }) => from !== to, 'Must differ'),
+        template: ({ context }) => `${context.from}-${context.to}`,
+      });
+      const { build } = createPromptComposition({ id: 'rule', components: [route] });
+
+      expect(build({}, { context: { from: 'a', to: 'b' } }).asString()).toBe('a-b');
+      expect(() => build({}, { context: { from: 'a', to: 'a' } })).toThrow(
+        /Validation failed for Context of Component "route"[^]*Must differ/,
+      );
     });
 
     it('should apply defaults and transforms once', () => {

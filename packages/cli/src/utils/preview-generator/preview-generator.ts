@@ -303,8 +303,7 @@ export async function generatePreviews(
     await mkdir(outPath, { recursive: true });
   } catch (error) {
     throw new UserError(
-      `Cannot create the output directory: ${outPath}\n` +
-        `Reason: ${error instanceof Error ? error.message : String(error)}`,
+      `Cannot create the output directory: ${outPath}\n` + `Reason: ${(error as Error).message}`,
       { cause: error },
     );
   }

@@ -23,6 +23,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       exclude: ['src/**/*.types.ts', 'src/**/types.ts', 'src/**/index.ts', 'src/**/*.d.ts'],
+      thresholds: { 100: true },
     },
   },
 });
