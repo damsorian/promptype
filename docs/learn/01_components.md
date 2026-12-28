@@ -17,13 +17,13 @@ task.render({ task: 'Summarize the report' }).content;
 // Tone: neutral
 ```
 
-| Option        | What it does                                                               |
-| ------------- | -------------------------------------------------------------------------- |
-| `key`         | Required. Identifies the component in wrappers, message roles and patterns |
-| `template`    | Required. A string with `{{field}}`, or a function that returns a string   |
-| `schema`      | Zod object with the input. Without it, the component takes no input        |
-| `optimizer`   | Writes objects and arrays in a compact format                              |
-| `description` | Documents the purpose of the component                                     |
+| Option        | What it does                                                             |
+| ------------- | ------------------------------------------------------------------------ |
+| `key`         | Required. Identifies the component in wrappers and patterns              |
+| `template`    | Required. A string with `{{field}}`, or a function that returns a string |
+| `schema`      | Zod object with the input. Without it, the component takes no input      |
+| `optimizer`   | Writes objects and arrays in a compact format                            |
+| `description` | Documents the purpose of the component                                   |
 
 Use `render()` to test a component. In your application, join components with `createPromptComposition()` and call its `build()`.
 

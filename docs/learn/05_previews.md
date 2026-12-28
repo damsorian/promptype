@@ -67,6 +67,16 @@ Greet Alice, who has the {{plan}} plan.
 
 Missing fields get a placeholder: `{{field}}` for text, or a sample value for other types. A composition without fixtures gets one preview with only placeholders, `<id>_placeholder.txt`.
 
+A prompt with roles shows each message under its role:
+
+```text
+--- system ---
+You are a data analyst.
+
+--- user ---
+{{task}}
+```
+
 | Option                 | Effect                                           |
 | ---------------------- | ------------------------------------------------ |
 | `promptype build <id>` | Builds one composition                           |

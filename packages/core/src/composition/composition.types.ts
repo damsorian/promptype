@@ -1,13 +1,9 @@
 import { ZodObject, ZodRawShape } from 'zod';
 import { EmptyShape, PromptComponent } from '../component/component.types.js';
-import { UniversalPromptInstance, BuildOptions } from '../utils/core.types.js';
+import { UniversalPromptInstance, BuildOptions, MessageRole } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
 
-/**
- * @typedef MessageRole
- * Valid message roles for chat-based LLM APIs.
- */
-export type MessageRole = 'system' | 'user' | 'assistant';
+export type { MessageRole };
 
 /**
  * @typedef WrapperStyle
@@ -43,6 +39,62 @@ export type ComposableComponent = Pick<
 >;
 
 /**
+ * Components that share a message role. `asMessages()` returns one message per group.
+ * A group contains components, not other groups.
+ *
+ * @example
+ * { role: 'user', components: [question] }
+ */
+export interface RoleGroup<
+  TComponents extends readonly ComposableComponent[] = readonly ComposableComponent[],
+> {
+  readonly role: MessageRole;
+  readonly components: TComponents;
+}
+
+/**
+ * An item of the `components` option: a component, or a group of components with a role.
+ */
+export type CompositionItem = ComposableComponent | RoleGroup;
+
+/**
+ * The components of `TItems` in order, without their groups.
+ * @internal
+ */
+type FlatComponents<
+  TItems extends readonly CompositionItem[],
+  TFlat extends readonly ComposableComponent[] = [],
+> = number extends TItems['length']
+  ? readonly ComposableComponent[]
+  : TItems extends readonly [infer THead, ...infer TRest extends readonly CompositionItem[]]
+    ? FlatComponents<
+        TRest,
+        THead extends RoleGroup<infer TGroup>
+          ? [...TFlat, ...TGroup]
+          : THead extends ComposableComponent
+            ? [...TFlat, THead]
+            : TFlat
+      >
+    : TFlat;
+
+/**
+ * The arguments of `asString()` for a composition with these items: none without role
+ * groups, and a role of the composition with them. Optional when the items are not known.
+ */
+export type AsStringArgs<TItems extends readonly CompositionItem[]> =
+  number extends TItems['length']
+    ? [role?: MessageRole]
+    : Extract<TItems[number], RoleGroup> extends never
+      ? []
+      : [role: ItemRole<TItems[number]>];
+
+/**
+ * The role of an item. A component outside a group is part of a `system` message.
+ * @internal
+ */
+type ItemRole<TItem> = TItem extends RoleGroup ? TItem['role'] : 'system';
+
+/**
  * Merges the schema shapes of `TComponents` in order. A repeated key takes the later
  * schema; at runtime both must be the same schema, so the type is right either way.
  * @internal
@@ -62,17 +114,17 @@ type MergeShapes<
  * Falls back to any shape when the components are not a tuple (for example a
  * `ComposableComponent[]` variable), because their schemas are unknown.
  */
-export type InferredShape<TComponents extends readonly ComposableComponent[]> =
-  number extends TComponents['length']
+export type InferredShape<TComponents extends readonly CompositionItem[]> =
+  number extends FlatComponents<TComponents>['length']
     ? ZodRawShape
-    : MergeShapes<TComponents> extends infer TShape extends ZodRawShape
+    : MergeShapes<FlatComponents<TComponents>> extends infer TShape extends ZodRawShape
       ? { [TKey in keyof TShape]: TShape[TKey] }
       : never;
 
 /**
  * The Zod schema a composition infers from its components.
  */
-export type InferredSchema<TComponents extends readonly ComposableComponent[]> = ZodObject<
+export type InferredSchema<TComponents extends readonly CompositionItem[]> = ZodObject<
   InferredShape<TComponents>
 >;
 
@@ -82,7 +134,7 @@ export type InferredSchema<TComponents extends readonly ComposableComponent[]> =
  * This is the blueprint for a complete, structured prompt.
  */
 export interface PromptCompositionConfig<
-  TComponents extends readonly ComposableComponent[] = readonly ComposableComponent[],
+  TComponents extends readonly CompositionItem[] = readonly CompositionItem[],
   TSchema extends ZodObject<ZodRawShape> = InferredSchema<TComponents>,
 > {
   /**
@@ -101,6 +153,15 @@ export interface PromptCompositionConfig<
    *
    * The composition merges their schemas, in order, into the input type of `build()`.
    * Components can share a field only through the same schema constant.
+   *
+   * Group components with `{ role, components }` to choose the role of their message.
+   * Components outside a group are part of a `system` message.
+   *
+   * @example
+   * components: [
+   *   { role: 'system', components: [role, policies] },
+   *   { role: 'user', components: [question] },
+   * ]
    *
    * Required.
    */
@@ -173,6 +234,8 @@ export interface PromptCompositionConfig<
    * Component keys mapped to message roles for multi-message output.
    * When provided, asMessages() will generate multiple messages instead of a single system message.
    * Components without a role are left out of asMessages(). A key that matches no component throws.
+   * @deprecated Group the components instead: `components: [{ role: 'user', components: [task] }]`.
+   * It cannot be combined with role groups, and the next major version removes it.
    * @example { role: 'system', task: 'user', examples: 'assistant' }
    */
   messageRoles?: Record<string, MessageRole>;
@@ -183,11 +246,12 @@ export interface PromptCompositionConfig<
  * Represents the functional object returned by the `createPromptComposition` factory.
  * It's the primary interface for building and inspecting a complete prompt.
  */
-export interface PromptComposition<TInput = unknown> extends Readonly<
-  Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>
-> {
+export interface PromptComposition<
+  TInput = unknown,
+  TAsStringArgs extends [role?: MessageRole] = [role?: MessageRole],
+> extends Readonly<Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>> {
   /**
-   * The components of this composition, in order.
+   * The components of this composition, in order, without their role groups.
    */
   readonly components: readonly ComposableComponent[];
 
@@ -230,5 +294,5 @@ export interface PromptComposition<TInput = unknown> extends Readonly<
    *
    * console.log(prompt.asString());
    */
-  build(data: TInput, options?: BuildOptions): UniversalPromptInstance;
+  build(data: TInput, options?: BuildOptions): UniversalPromptInstance<TAsStringArgs>;
 }

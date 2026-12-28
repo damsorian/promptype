@@ -4,6 +4,9 @@
 
 export { createPromptComposition } from './composition.factory.js';
 export type {
+  AsStringArgs,
+  CompositionItem,
+  RoleGroup,
   ComposableComponent,
   InferredSchema,
   InferredShape,

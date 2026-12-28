@@ -1,7 +1,7 @@
 /**
  * Triage step - sends each ticket to an agent.
  *
- * Demonstrates message roles: the text of the customer goes in a user message.
+ * Demonstrates role groups: the text of the customer goes in a user message.
  */
 
 import { createPromptComponent, createPromptComposition } from 'promptype';
@@ -15,6 +15,8 @@ const instructions = createPromptComponent({
 export const triage = createPromptComposition({
   id: 'triage',
   description: 'Chooses the agent that answers a ticket',
-  components: [instructions, ticketComponent],
-  messageRoles: { instructions: 'system', ticket: 'user' },
+  components: [
+    { role: 'system', components: [instructions] },
+    { role: 'user', components: [ticketComponent] },
+  ],
 });

@@ -81,6 +81,31 @@ function formatFallbackPreview(
   return stripControlCharacters(lines.join('\n'));
 }
 
+/**
+ * Renders the prompt as text. A prompt that is not a single `system` message shows each
+ * message under a line with its role.
+ */
+function renderPrompt(
+  composition: BuildTarget['composition'],
+  data: Record<string, unknown>,
+): string {
+  const prompt = composition.build(data);
+  // With messageRoles, components without a role are only in the text
+  if (composition.messageRoles) {
+    return prompt.asString();
+  }
+
+  const messages = prompt.asMessages();
+  const [message] = messages;
+  if (!message) {
+    return '';
+  }
+  if (messages.length === 1 && message.role === 'system') {
+    return message.content;
+  }
+  return messages.map(({ role, content }) => `--- ${role} ---\n${content}`).join('\n\n');
+}
+
 function resolveFixturesToProcess(
   fixtures: Record<string, Record<string, unknown>> | undefined,
 ): Record<string, Record<string, unknown>> {
@@ -306,7 +331,7 @@ export async function generatePreviews(
     let buildFailed = false;
 
     try {
-      rendered = composition.build(dataWithPlaceholders).asString();
+      rendered = renderPrompt(composition, dataWithPlaceholders);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // A complete fixture must build, and the values an incomplete one has must be valid.

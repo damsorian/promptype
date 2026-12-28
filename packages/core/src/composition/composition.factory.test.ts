@@ -915,4 +915,153 @@ describe('createPromptComposition', () => {
       /Field "v" has different schemas in components "a" and "c" of composition "conflict"/,
     );
   });
+
+  describe('role groups', () => {
+    const noteComponent = createPromptComponent({
+      key: 'note',
+      schema: z.object({ note: z.string().optional() }),
+      template: ({ input }) => input.note ?? '',
+    });
+    const data = { role: 'doctor', task: 'review', rules: 'be brief' };
+
+    it('should return one message per group, with its components joined', () => {
+      const prompt = createPromptComposition({
+        id: 'grouped',
+        components: [
+          { role: 'system', components: [userComponent, rulesComponent] },
+          { role: 'user', components: [taskComponent] },
+        ],
+        componentWrapper: 'brackets',
+      }).build(data);
+
+      expect(prompt.asMessages()).toEqual([
+        {
+          role: 'system',
+          content: '[ROLE]\nYou are a doctor.\n[/ROLE]\n[RULES]\nRules: be brief\n[/RULES]',
+        },
+        { role: 'user', content: '[TASK]\nTask: review\n[/TASK]' },
+      ]);
+      expect(prompt.metadata.components).toEqual([
+        { key: 'role' },
+        { key: 'rules' },
+        { key: 'task' },
+      ]);
+    });
+
+    it('should join consecutive components outside a group into one system message', () => {
+      const prompt = createPromptComposition({
+        id: 'loose',
+        components: [
+          userComponent,
+          rulesComponent,
+          { role: 'user', components: [taskComponent] },
+          moreComponent,
+        ],
+      }).build({ ...data, more: 'end' });
+
+      expect(prompt.asMessages()).toEqual([
+        { role: 'system', content: 'You are a doctor.\nRules: be brief' },
+        { role: 'user', content: 'Task: review' },
+        { role: 'system', content: 'More: end' },
+      ]);
+      expect(prompt.asString('system')).toBe('You are a doctor.\nRules: be brief\nMore: end');
+    });
+
+    it('should return only the text of the role in asString()', () => {
+      const prompt = createPromptComposition({
+        id: 'by-role',
+        components: [
+          { role: 'system', components: [userComponent] },
+          { role: 'user', components: [taskComponent] },
+        ],
+      }).build(data);
+
+      expect(prompt.asString('system')).toBe('You are a doctor.');
+      expect(prompt.asString('user')).toBe('Task: review');
+      // @ts-expect-error a role is required
+      expect(() => prompt.asString()).toThrow(
+        'Composition "by-role" has role groups, so asString() needs a role',
+      );
+      // @ts-expect-error the composition has no assistant group
+      expect(() => prompt.asString('assistant')).toThrow(
+        /no "assistant" components.\n> Roles: system, user/,
+      );
+    });
+
+    it('should leave out a group whose components render empty', () => {
+      const prompt = createPromptComposition({
+        id: 'empty-group',
+        components: [userComponent, { role: 'user', components: [noteComponent] }],
+      }).build(data);
+
+      expect(prompt.asMessages()).toEqual([{ role: 'system', content: 'You are a doctor.' }]);
+      expect(prompt.asString('user')).toBe('');
+    });
+
+    it('should check patterns, duplicate keys and the component list across the groups', () => {
+      const pattern = createCompositionPattern({
+        id: 'ordered',
+        components: [{ key: 'role' }, { key: 'task' }],
+      });
+      const composition = createPromptComposition({
+        id: 'across',
+        components: [userComponent, { role: 'user', components: [taskComponent] }],
+        pattern,
+      });
+
+      expect(composition.components).toEqual([userComponent, taskComponent]);
+      expect(() =>
+        createPromptComposition({
+          id: 'duplicate',
+          components: [userComponent, { role: 'user', components: [userComponent] }],
+        }),
+      ).toThrow('Duplicate component key "role"');
+    });
+
+    it.each<[string, unknown, string]>([
+      ['no array', undefined, 'needs an array of components in components'],
+      [
+        'an undefined component',
+        [userComponent, undefined],
+        'components[1] of composition "bad" is not a component.\n> It is undefined',
+      ],
+      ['another value', ['role'], 'components[0] of composition "bad" is not a component'],
+      [
+        'an undefined component in a group',
+        [{ role: 'user', components: [undefined] }],
+        'components[0].components[0]',
+      ],
+      [
+        'a group without components',
+        [{ role: 'user', components: undefined }],
+        'needs an array of components in components[0].components',
+      ],
+      ['an unknown role', [{ role: 'developer', components: [] }], 'Invalid role "developer"'],
+      ['no role', [{ components: [] }], 'Invalid role "undefined"'],
+      [
+        'an unknown group option',
+        [{ role: 'user', components: [], key: 'x' }],
+        'components[0] of composition "bad"',
+      ],
+      [
+        'a nested group',
+        [{ role: 'user', components: [{ role: 'user', components: [] }] }],
+        'is a role group inside another group',
+      ],
+    ])('should reject components with %s', (_name, components, message) => {
+      expect(() =>
+        createPromptComposition({ id: 'bad', components: components as ComposableComponent[] }),
+      ).toThrow(message);
+    });
+
+    it('should reject messageRoles together with groups', () => {
+      expect(() =>
+        createPromptComposition({
+          id: 'both',
+          components: [{ role: 'user', components: [taskComponent] }],
+          messageRoles: { task: 'user' },
+        }),
+      ).toThrow('has role groups and messageRoles');
+    });
+  });
 });

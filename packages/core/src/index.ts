@@ -27,12 +27,15 @@ export type {
 // --- Export Composition Feature ---
 export { createPromptComposition } from './composition/index.js';
 export type {
+  AsStringArgs,
   ComposableComponent,
+  CompositionItem,
   InferredSchema,
   InferredShape,
   MessageRole,
   PromptComposition,
   PromptCompositionConfig,
+  RoleGroup,
   WrapperStyle,
 } from './composition/index.js';
 

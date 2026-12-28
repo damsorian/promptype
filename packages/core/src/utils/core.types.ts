@@ -4,6 +4,12 @@ import type { OptimizationMetadata } from '../component/optimizer/types.js';
 export type { OptimizationMetadata };
 
 /**
+ * @typedef MessageRole
+ * Valid message roles for chat-based LLM APIs.
+ */
+export type MessageRole = 'system' | 'user' | 'assistant';
+
+/**
  * Standard message format for chat-based LLM APIs.
  * Compatible with OpenAI, Anthropic, Google, and most other providers.
  *
@@ -19,7 +25,7 @@ export type { OptimizationMetadata };
  * ```
  */
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: MessageRole;
   content: string;
 }
 
@@ -69,17 +75,27 @@ export interface ComponentMetadata {
  * const messages = prompt.asMessages();
  * ```
  */
-export interface UniversalPromptInstance {
+export interface UniversalPromptInstance<
+  TAsStringArgs extends [role?: MessageRole] = [role?: MessageRole],
+> {
   /**
-   * Returns the complete prompt as a single string.
+   * Returns the prompt as a single string.
    *
-   * @returns The fully rendered prompt text
+   * A composition with role groups needs a role, and returns only the text of that role, so
+   * instructions and user text are never joined by accident.
+   *
+   * @returns The fully rendered prompt text, or the text of the role
+   * @throws Error when the composition has role groups and `role` is missing, or has no such role
+   *
+   * @example
+   * prompt.asString(); // Without role groups
+   * prompt.asString('system'); // With role groups
    *
    * @remarks
    * Ideal for completion models or frameworks that expect single text input.
    * Components that render an empty string are left out, without separator or wrapper.
    */
-  asString(): string;
+  asString(...args: TAsStringArgs): string;
 
   /**
    * Returns the prompt as an array of structured chat messages.
@@ -88,7 +104,8 @@ export interface UniversalPromptInstance {
    *
    * @remarks
    * Standard format for chat models (OpenAI, Anthropic, Google, etc.).
-   * Components that render an empty string add no message, so the array can be empty
+   * Each role group is one message, and so are the components between groups (`system`).
+   * A message without text is left out, so the array can be empty
    * and a message's position can change with the input.
    */
   asMessages(): ChatMessage[];

@@ -4,5 +4,8 @@ Fixture: placeholder (empty - 0/1)
 Schema Fields:
   ✗ ticket (required) → placeholder
 ---
+--- system ---
 Classify the ticket. Answer only "refunds" or "shipping".
+
+--- user ---
 {{ticket}}
