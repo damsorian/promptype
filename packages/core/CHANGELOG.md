@@ -1,5 +1,80 @@
 # Changelog — promptype
 
+## 3.0.0
+
+### Major Changes
+
+- 17333e6: Validate the context, and leave out the input when it is not needed.
+
+  - `createPromptComponent` accepts a `contextSchema`. The template gets only the fields that it declares, typed and validated.
+  - A template that reads the context without a `contextSchema` does not compile, and throws in JavaScript. Before, it got the whole object without validation, and a missing value printed `undefined`.
+  - `build()` and `render()` require the context when a field is required. `build()` accepts fields that no component declares, so several prompts can take the same object.
+  - `render()` and `build()` take no argument when no input field is required: `policies.render()` instead of `policies.render({})`.
+  - `build()` throws when its options have an unknown name, such as a typo in `context`. Before, it ignored them.
+  - 3.x rejects components and compositions made with promptype 2.x, with a clear error.
+  - A registry entry accepts an example `context`. `promptype-cli` builds the previews with it, lists its fields in the header, and uses placeholders for the missing ones.
+
+  **Migration:** declare the context fields that each template uses.
+
+  ```ts
+  // Before
+  createPromptComponent({
+    key: 'language',
+    template: ({ context }) => `Answer in ${context?.language}.`,
+  });
+
+  // After
+  createPromptComponent({
+    key: 'language',
+    contextSchema: z.object({ language: z.enum(['English', 'Spanish']) }),
+    template: ({ context }) => `Answer in ${context.language}.`,
+  });
+  ```
+
+  When several components use the same context field, declare its schema once and use that constant in all of them. Different schemas for one field throw.
+
+- 77c5008: Group components by message role. Role groups replace `messageRoles`.
+
+  - An item of `components` can be `{ role, components }`. `asMessages()` returns one message for each group, and components outside a group are `system`.
+  - With groups, `asString('system')` returns only the text of that role. `asString()` without a role does not compile. It throws when TypeScript does not know the groups: in JavaScript, or with a composition from the registry or typed as `PromptComposition`.
+  - Removed the `messageRoles` option of `createPromptComposition`. A composition that still passes it throws.
+  - `composition.components` has the role groups, so another composition can reuse them.
+  - A value in `components` that is not a component, such as an `undefined` import, throws an error with its position.
+  - `promptype-cli`: previews of prompts with roles show each message under its role.
+
+  A component missing from `messageRoles` disappeared from `asMessages()` without a warning, and TypeScript did not check its keys.
+
+  **Migration:** put the components in groups.
+
+  ```ts
+  // Before
+  createPromptComposition({
+    id: 'assistant',
+    components: [role, task],
+    messageRoles: { role: 'system', task: 'user' },
+  });
+
+  // After
+  createPromptComposition({
+    id: 'assistant',
+    components: [
+      { role: 'system', components: [role] },
+      { role: 'user', components: [task] },
+    ],
+  });
+  ```
+
+  - The components of a group are one message. For one message per component, use one group for each.
+  - A component without a role was left out of `asMessages()`. Outside a group, it is now part of a `system` message.
+  - Replace `asString()` with `asString('system')` or another role, or use `asMessages()` for the whole prompt.
+
+### Patch Changes
+
+- b3a4006: Make two errors clear.
+
+  - A custom `componentWrapper` whose functions do not return text throws, and names the component. Before, the prompt could say `undefined`. An `after` that returns nothing still adds nothing.
+  - When a check or transform of a schema is async or throws, the error names the component or composition and the field. Before, the original error came without them; now it is the `cause`.
+
 ## 2.0.2
 
 ### Patch Changes
