@@ -1,5 +1,11 @@
 # Changelog — promptype-cli
 
+## 3.0.1
+
+### Patch Changes
+
+- Add a demo to the README. It shows how one edited component updates every prompt that uses it. The code does not change.
+
 ## 3.0.0
 
 ### Major Changes
