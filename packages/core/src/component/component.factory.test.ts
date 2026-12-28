@@ -1165,6 +1165,21 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
     );
   });
 
+  it('should name the component and the field when its schema is async', () => {
+    const component = createPromptComponent({
+      key: 'user',
+      schema: z.object({
+        name: z.string(),
+        email: z.string().refine(async () => Promise.resolve(true)),
+      }),
+      template: '{{name}} {{email}}',
+    });
+
+    expect(() => component.render({ name: 'Ana', email: 'x' })).toThrow(
+      '[Promptype] Validation could not run for Component "user", in the field "email".',
+    );
+  });
+
   it('should let an error of a function template through', () => {
     const failure = new Error('template failed');
     const component = createPromptComponent({

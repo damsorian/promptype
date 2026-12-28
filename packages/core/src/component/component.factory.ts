@@ -5,7 +5,7 @@ import {
   PromptComponentConfig,
   ComponentRenderResult,
 } from './component.types.js';
-import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
+import { assertKnownOptions, parseWithSchema } from '../utils/errors/index.js';
 import { serializeToJson } from './component.serializer.js';
 import {
   optimizeInput,
@@ -247,23 +247,6 @@ function _withoutContext<T extends object>(
 }
 
 /**
- * Parses a value with a schema of the component.
- * @throws {Error} With every invalid field, and the Zod error as its cause
- * @internal
- */
-function _parse<TShape extends ZodRawShape>(
-  schema: ZodObject<TShape>,
-  value: unknown,
-  label: string,
-): z.infer<ZodObject<TShape>> {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    throw new Error(formatValidationError(result.error, label), { cause: result.error });
-  }
-  return result.data;
-}
-
-/**
  * Factory function to create a type-safe, reusable prompt component.
  *
  * Components are the atomic building blocks of Promptype. They encapsulate:
@@ -356,8 +339,8 @@ export function createPromptComponent<
     render(data: unknown = {}, context: unknown = {}): ComponentRenderResult {
       // First, ensure data is valid by parsing. This will throw on failure with enhanced error.
       const label = description ? `Component "${key}" (${description})` : `Component "${key}"`;
-      const input = _parse(schema, data, label);
-      const validContext = _parse(contextSchema, context, `Context of ${label}`);
+      const input = parseWithSchema(schema, data, label);
+      const validContext = parseWithSchema(contextSchema, context, `Context of ${label}`);
 
       // Apply TOON optimization if configured and capture metadata
       const { optimized, metadata } = _convertToText(key, () =>

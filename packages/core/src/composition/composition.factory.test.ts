@@ -535,6 +535,58 @@ describe('createPromptComposition', () => {
     );
   });
 
+  it.each<[string, object]>([
+    ['before', { before: () => undefined }],
+    ['before', { before: async () => Promise.resolve('x') }],
+    ['after', { before: () => '', after: async () => Promise.resolve('x') }],
+  ])('should reject a custom wrapper whose %s does not return text', (name, componentWrapper) => {
+    const composition = createPromptComposition({
+      id: 'wrapper',
+      components: [taskComponent],
+      componentWrapper: componentWrapper as unknown as WrapperStyle,
+    });
+
+    expect(() => composition.build({ task: 'x' })).toThrow(
+      `[Promptype] The "${name}" function of componentWrapper must return a string for component "task".\n` +
+        '> Return an empty string to add nothing.',
+    );
+  });
+
+  it('should add nothing after the content when after returns nothing', () => {
+    const composition = createPromptComposition({
+      id: 'wrapper',
+      components: [taskComponent],
+      componentWrapper: { before: () => '> ', after: (() => undefined) as never },
+    });
+
+    expect(composition.build({ task: 'x' }).asString()).toBe('> Task: x');
+  });
+
+  it('should name the composition and the field when a schema is async', () => {
+    const email = createPromptComponent({
+      key: 'email',
+      schema: z.object({ email: z.string().refine(async () => Promise.resolve(true)) }),
+      template: '{{email}}',
+    });
+    const language = createPromptComponent({
+      key: 'language',
+      contextSchema: z.object({ language: z.string().refine(async () => Promise.resolve(true)) }),
+      template: ({ context }) => context.language,
+    });
+
+    expect(() =>
+      createPromptComposition({ id: 'mail', components: [email] }).build({ email: 'x' }),
+    ).toThrow('Validation could not run for Composition "mail", in the field "email".');
+    expect(() =>
+      createPromptComposition({ id: 'mail', components: [language] }).build(
+        {},
+        { context: { language: 'x' } },
+      ),
+    ).toThrow(
+      'Validation could not run for Context of composition "mail", in the field "language".',
+    );
+  });
+
   it('should not escape the content, so a value can close its own wrapper', () => {
     const composition = createPromptComposition({
       id: 'unescaped',

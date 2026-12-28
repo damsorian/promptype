@@ -3,4 +3,4 @@
  * @module errors
  */
 
-export { assertKnownOptions, formatValidationError } from './errors.js';
+export { assertKnownOptions, formatValidationError, parseWithSchema } from './errors.js';

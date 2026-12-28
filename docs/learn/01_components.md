@@ -44,6 +44,8 @@ Values are inserted as they are:
 - An empty string leaves a blank. Reject it with `.min(1)`.
 - `render()` and `build()` throw when a value is `null`, `undefined` or a function, for example after a transform.
 
+Checks and transforms of the schema must be synchronous. Run async ones first, and pass the result.
+
 ---
 
 ## ⚙️ Function Templates
