@@ -82,22 +82,17 @@ function formatFallbackPreview(
 }
 
 /**
- * Renders the prompt as text. A prompt that is not a single `system` message shows each
- * message under a line with its role.
+ * Renders the prompt as text. With role groups, each message goes under a line with its role.
  */
 function renderPrompt(
   composition: BuildTarget['composition'],
   data: Record<string, unknown>,
 ): string {
   const messages = composition.build(data).asMessages();
-  const [message] = messages;
-  if (!message) {
-    return '';
-  }
-  if (messages.length === 1 && message.role === 'system') {
-    return message.content;
-  }
-  return messages.map(({ role, content }) => `--- ${role} ---\n${content}`).join('\n\n');
+  const hasRoleGroups = composition.components.some((item) => 'components' in item);
+  return messages
+    .map(({ role, content }) => (hasRoleGroups ? `--- ${role} ---\n${content}` : content))
+    .join('\n\n');
 }
 
 function resolveFixturesToProcess(

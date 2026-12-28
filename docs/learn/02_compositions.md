@@ -68,7 +68,7 @@ chatPrompt.asString('system');
 
 - Roles are `system`, `user` and `assistant`. Each group is one message, in order.
 - Components outside a group are `system`. Without groups, `asMessages()` returns one `system` message with the whole prompt.
-- With groups, `asString()` needs a role, so instructions and user text are never joined by accident. Without one, it does not compile, and it throws in JavaScript.
+- With groups, `asString()` needs a role, so instructions and user text are never joined by accident. Without one, it does not compile. It throws when TypeScript does not know the groups: in JavaScript, or with a composition from the registry.
 - A group cannot contain another group.
 - A group whose components all render empty has no message, so find messages by `role`, not by position. If every component is empty, the result is `[]`.
 
@@ -105,7 +105,7 @@ Add `after` to close the wrapper. Components are separated by a line break.
 
 Promptype inserts values without escaping. A user can write `</task>` or new instructions in a field, and the model will see them.
 
-- Put user text in `user` messages, not in `system`.
+- Put user text in a `user` group. A component outside a group is `system`, also when you add it later.
 - Pass each field by name. `build(request.body)` lets the sender fill any field of the prompt.
 - Limit the size with `.max()`, and reject or clean values with `.refine()` or `.transform()`.
 - `prompt.metadata.inputData` holds the whole input. Keep it out of your logs if it is sensitive.

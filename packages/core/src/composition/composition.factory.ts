@@ -477,7 +477,7 @@ export function createPromptComposition<
   // --- Returned Object Implementation ---
   const composition: PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>> = {
     id,
-    components,
+    components: items,
     pattern,
     description,
     componentWrapper,

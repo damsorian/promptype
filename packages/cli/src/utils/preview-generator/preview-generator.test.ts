@@ -726,11 +726,25 @@ describe('generatePreviews', () => {
       expect(await preview(composition)).toBe('--- user ---\n{{q}}\n');
     });
 
-    it('should write only the text of a single system message', async () => {
+    it('should keep the role of the only message when the other groups render empty', async () => {
+      const history = createPromptComponent({
+        key: 'history',
+        schema: z.object({ history: z.string().optional() }),
+        template: ({ input }) => input.history ?? '',
+      });
       const composition = createPromptComposition({
         id: 'a',
-        components: [{ role: 'system', components: [instructions, note] }],
+        components: [
+          { role: 'system', components: [instructions, note] },
+          { role: 'user', components: [history] },
+        ],
       });
+
+      expect(await preview(composition)).toBe('--- system ---\nBe brief.\nA note.\n');
+    });
+
+    it('should write only the text without role groups', async () => {
+      const composition = createPromptComposition({ id: 'a', components: [instructions, note] });
 
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });

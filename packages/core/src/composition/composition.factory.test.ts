@@ -896,18 +896,19 @@ describe('createPromptComposition', () => {
       expect(prompt.asString('user')).toBe('');
     });
 
-    it('should check patterns, duplicate keys and the component list across the groups', () => {
+    it('should check patterns and duplicate keys across the groups', () => {
       const pattern = createCompositionPattern({
         id: 'ordered',
         components: [{ key: 'role' }, { key: 'task' }],
       });
-      const composition = createPromptComposition({
-        id: 'across',
-        components: [userComponent, { role: 'user', components: [taskComponent] }],
-        pattern,
-      });
+      expect(() =>
+        createPromptComposition({
+          id: 'across',
+          components: [{ role: 'user', components: [taskComponent] }, userComponent],
+          pattern,
+        }),
+      ).toThrow('required order');
 
-      expect(composition.components).toEqual([userComponent, taskComponent]);
       expect(() =>
         createPromptComposition({
           id: 'duplicate',
@@ -950,6 +951,16 @@ describe('createPromptComposition', () => {
       expect(() =>
         createPromptComposition({ id: 'bad', components: components as ComposableComponent[] }),
       ).toThrow(message);
+    });
+
+    it('should expose its items, so another composition keeps the roles', () => {
+      const source = createPromptComposition({
+        id: 'source',
+        components: [userComponent, { role: 'user', components: [taskComponent] }],
+      });
+      const copy = createPromptComposition({ id: 'copy', components: source.components });
+
+      expect(copy.build(data).asMessages()).toEqual(source.build(data).asMessages());
     });
 
     it('should reject messageRoles, which role groups replace', () => {

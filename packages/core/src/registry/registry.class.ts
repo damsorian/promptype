@@ -171,7 +171,7 @@ export class Promptype {
    * const entry = registry.getComposition('medical-diagnosis');
    * if (entry) {
    *   const prompt = entry.composition.build({ role: 'doctor', task: 'diagnose' });
-   *   console.log(prompt.asString());
+   *   console.log(prompt.asMessages());
    * }
    *
    * @example

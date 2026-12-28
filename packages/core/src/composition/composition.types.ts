@@ -79,7 +79,8 @@ type FlatComponents<
 
 /**
  * The arguments of `asString()` for a composition with these items: none without role
- * groups, and a role of the composition with them. Optional when the items are not known.
+ * groups, and a role of the composition with them. Optional when the items are not
+ * known, and then `asString()` checks the role when it runs.
  */
 export type AsStringArgs<TItems extends readonly CompositionItem[]> =
   number extends TItems['length']
@@ -241,9 +242,10 @@ export interface PromptComposition<
   TAsStringArgs extends [role?: MessageRole] = [role?: MessageRole],
 > extends Readonly<Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>> {
   /**
-   * The components of this composition, in order, without their role groups.
+   * The items of this composition, in order, with their role groups. Reuse them in another
+   * composition to keep the roles.
    */
-  readonly components: readonly ComposableComponent[];
+  readonly components: readonly CompositionItem[];
 
   /**
    * The inferred or augmented input schema.
