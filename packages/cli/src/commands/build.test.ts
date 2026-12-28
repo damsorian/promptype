@@ -19,7 +19,7 @@ describe('buildCommand', () => {
   let processExitSpy: MockInstance;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
 
     mockRegistry = {
       getCompositions: vi.fn().mockReturnValue([]),
@@ -152,6 +152,33 @@ describe('buildCommand', () => {
   });
 
   describe('log block', () => {
+    it('should log the banner, each step and the summary, in order', async () => {
+      const lines: string[] = [];
+      const record = (name: string) => (message?: string) => {
+        lines.push(message === undefined ? name : `${name}: ${message}`);
+      };
+      vi.stubEnv('INIT_CWD', undefined);
+      for (const name of ['banner', 'blank', 'separator', 'step', 'success', 'title'] as const) {
+        mockLogger[name].mockImplementation(record(name));
+      }
+
+      await buildCommand(undefined, { outdir: 'out' });
+
+      expect(lines).toEqual([
+        'banner',
+        'blank',
+        'step: Loading config',
+        'success: Config loaded from promptype.config.ts',
+        'blank',
+        'step: Generating previews',
+        'blank',
+        'title: Build Summary',
+        'success: Generated 5 previews in out',
+        'blank',
+        'separator',
+      ]);
+    });
+
     it('should close the block with a blank line and a separator after a build', async () => {
       await buildCommand();
 

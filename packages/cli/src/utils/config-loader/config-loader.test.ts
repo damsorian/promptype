@@ -104,9 +104,23 @@ describe('loadConfig', () => {
     it('should wrap a value that is not an Error', async () => {
       const file = await createConfig("throw 'runtime-string-error';");
 
-      await expect(loadConfig(file)).rejects.toThrow(
+      const error = (await loadConfig(file).catch((reason: unknown) => reason)) as Error;
+
+      expect(error.message).toBe(
         `Failed to load config file: ${file}\nError: runtime-string-error`,
       );
+      expect(error.cause).toBe('runtime-string-error');
+      expect(error.stack).toContain('runtime-string-error');
+    });
+
+    it('should keep its own stack when the original error has none', async () => {
+      const file = await createConfig(
+        'const error = new Error("no stack"); delete error.stack; throw error;',
+      );
+
+      const error = (await loadConfig(file).catch((reason: unknown) => reason)) as Error;
+
+      expect(error.stack).toContain('no stack');
     });
   });
 });

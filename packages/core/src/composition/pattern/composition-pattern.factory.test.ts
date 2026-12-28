@@ -30,12 +30,18 @@ describe('createCompositionPattern', () => {
           { key: 'duplicate', description: 'Second' },
         ],
       }),
-    ).toThrow('Duplicate component key "duplicate" in pattern "DuplicatePattern".');
+    ).toThrow(
+      'Duplicate component key "duplicate" in pattern "DuplicatePattern".\n' +
+        '> Each component in the pattern must have a unique key.\n' +
+        '> Consider using descriptive, semantic keys like "context", "instructions", "examples".',
+    );
   });
 
   it('should reject an empty components array', () => {
     expect(() => createCompositionPattern({ id: 'EmptyPattern', components: [] })).toThrow(
-      'Pattern "EmptyPattern" must have at least one component.',
+      'Pattern "EmptyPattern" must have at least one component.\n' +
+        '> Patterns define expected component structure and cannot be empty.\n' +
+        '> Add at least one component with a key.',
     );
   });
 
@@ -81,27 +87,39 @@ describe('createCompositionPattern', () => {
       'should reject the id %j',
       (id) => {
         expect(() => createCompositionPattern({ id, components: [{ key: 'test' }] })).toThrow(
-          `Invalid pattern ID: "${id.trim()}".\n> IDs must start with a letter`,
+          `Invalid pattern ID: "${id.trim()}".\n` +
+            '> IDs must start with a letter and contain only alphanumeric characters, hyphens, or underscores.\n' +
+            '> Examples: "medical-analysis", "race_pattern", "customValidation"',
         );
       },
     );
 
     it.each([
-      ['', /^\[Promptype\] Invalid pattern ID: "".\n> ID must be a non-empty string/],
-      [5, /^\[Promptype\] Invalid pattern ID: "5".\n> ID must be a non-empty string/],
-      ['   ', /ID cannot be empty or whitespace only/],
-      ['---', /"---" contains only separators/],
-      ['___', /"___" contains only separators/],
+      ['', '"".\n> ID must be a non-empty string.\n> Examples: "medical-analysis"'],
+      [5, '"5".\n> ID must be a non-empty string.\n> Examples: "medical-analysis"'],
+      [
+        '   ',
+        'ID cannot be empty or whitespace only.\n> Provide a meaningful identifier for your pattern.\n> Examples: "medical-analysis"',
+      ],
+      [
+        '---',
+        '"---" contains only separators.\n> IDs must contain at least one alphanumeric character.\n> Examples: "medical-analysis"',
+      ],
+      ['___', '"___" contains only separators.'],
     ])('should reject the id %j with an explanation', (id, message) => {
       expect(() =>
         createCompositionPattern({ id: id as string, components: [{ key: 'test' }] }),
-      ).toThrow(message);
+      ).toThrow(`[Promptype] Invalid pattern ID: ${message}`);
     });
 
     it('should reject an id longer than 255 characters and show its start', () => {
       expect(() =>
         createCompositionPattern({ id: 'a'.repeat(300), components: [{ key: 'test' }] }),
-      ).toThrow(`"${'a'.repeat(50)}..." is too long (300 characters)`);
+      ).toThrow(
+        `"${'a'.repeat(50)}..." is too long (300 characters).\n` +
+          '> Pattern IDs must be 255 characters or less.\n' +
+          '> Use a concise, descriptive name.',
+      );
       expect(() =>
         createCompositionPattern({ id: 'a'.repeat(256), components: [{ key: 'test' }] }),
       ).toThrow('is too long (256 characters)');
@@ -111,7 +129,8 @@ describe('createCompositionPattern', () => {
   describe('component keys', () => {
     it.each(['1bad', 'a b', '', 'a.b', '-a', 'a\n'])('should reject the key %j', (key) => {
       expect(() => createCompositionPattern({ id: 'p', components: [{ key }] })).toThrow(
-        `Invalid component key "${key}" in pattern "p".`,
+        `Invalid component key "${key}" in pattern "p".\n` +
+          '> Keys must start with a letter and contain only letters, numbers, hyphens, or underscores.',
       );
     });
 

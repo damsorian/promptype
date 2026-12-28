@@ -706,9 +706,13 @@ Age optimized: ${ageOpt ? 'yes' : 'no'}
     it('should reject a schema field named __proto__', () => {
       const schema = z.object({ ['__proto__']: z.string() });
 
-      expect(() => createPromptComponent({ key: 'user', schema, template: 'Hi' })).toThrow(
-        'Component "user" has a schema field named "__proto__"',
-      );
+      const message =
+        'Component "user" has a schema field named "__proto__", which JavaScript reserves.\n> Rename the field.';
+
+      expect(() => createPromptComponent({ key: 'user', schema, template: 'Hi' })).toThrow(message);
+      expect(() =>
+        createPromptComponent({ key: 'user', contextSchema: schema, template: () => 'Hi' }),
+      ).toThrow(message);
     });
 
     it("should render boolean false as 'false' string", () => {
@@ -943,8 +947,11 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
     it.each([
       [{ template: 'x' }, /Invalid component key "undefined"/],
       [{ key: ['ab'], template: 'x' }, /Invalid component key/],
-      [{ key: 'a' }, /Component "a" needs a template/],
-      [{ key: 'a', template: 'x', optimizer: { toom: true } }, /Unknown option "toom"/],
+      [{ key: 'a' }, /Component "a" needs a template\.\n> Use a string or a function\./],
+      [
+        { key: 'a', template: 'x', optimizer: { toom: true } },
+        /Unknown option "toom" in optimizer of component "a"/,
+      ],
     ])('should reject %j', (config, message) => {
       expect(() => createPromptComponent(config as never)).toThrow(message);
     });
@@ -1093,5 +1100,80 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
     expect(() => component.render()).toThrow(
       'Validation failed for Context of Component "language"',
     );
+  });
+
+  describe('advice in the errors', () => {
+    const create = (template: string, note: z.ZodType = z.string()) =>
+      createPromptComponent({ key: 'a', schema: z.object({ note, task: z.string() }), template });
+
+    it.each([
+      [
+        'an invalid placeholder',
+        () => create('{{#if note}}'),
+        '> Placeholders look like {{key}}, {{input.key}} or {{optimized.key}}, with a schema field as key.\n' +
+          '> To show literal braces or conditional text, use a function template.',
+      ],
+      [
+        'an unknown field',
+        () => create('{{nota}}'),
+        '> Schema fields: note, task.\n> Fix the placeholder name or add the field to the schema.',
+      ],
+      [
+        'an optional field',
+        () => create('{{note}}', z.string().optional()),
+        '> Or use a function template to omit the text when the value is absent.',
+      ],
+      [
+        'a nullable field',
+        () => create('{{note}}', z.string().nullable()),
+        '> Or use a function template to omit the text when the value is null.',
+      ],
+      [
+        'an invalid key',
+        () => createPromptComponent({ key: '1', template: 'x' }),
+        'Examples: "user", "user-profile", "user_settings", "UserInfo"',
+      ],
+      [
+        'an async template',
+        () => createPromptComponent({ key: 'a', template: (() => 5) as never }).render(),
+        '> Async templates are not supported: load the data first and pass it as input or context.',
+      ],
+      [
+        'an undeclared context',
+        () =>
+          createPromptComponent({
+            key: 'a',
+            template: ((params: { context: unknown }) => String(params.context)) as never,
+          }).render(),
+        '> Declare the fields that it uses, for example: contextSchema: z.object({ language: z.string() })',
+      ],
+    ])('should explain how to fix %s', (_name, run, advice) => {
+      expect(run).toThrow(advice);
+    });
+  });
+
+  it('should name the component when a date is not valid', () => {
+    const component = createPromptComponent({
+      key: 'due',
+      schema: z.object({ date: z.string().transform((date) => new Date(date)) }),
+      template: 'Due: {{date}}',
+    });
+
+    expect(component.render({ date: '2026-01-02' }).content).toBe('Due: 2026-01-02T00:00:00.000Z');
+    expect(() => component.render({ date: 'soon' })).toThrow(
+      'Component "due" cannot convert its input to text',
+    );
+  });
+
+  it('should let an error of a function template through', () => {
+    const failure = new Error('template failed');
+    const component = createPromptComponent({
+      key: 'failing',
+      template: () => {
+        throw failure;
+      },
+    });
+
+    expect(() => component.render()).toThrow(failure);
   });
 });

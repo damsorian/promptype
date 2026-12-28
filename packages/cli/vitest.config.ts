@@ -20,5 +20,12 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.test.ts'],
     setupFiles: ['./test-setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      // Barrels and types have no logic; src/index.ts is the entry point of the CLI
+      exclude: ['src/utils/*/index.ts', 'src/**/*.types.ts', 'src/types.ts', 'src/**/*.test.ts'],
+      thresholds: { 100: true },
+    },
   },
 });
