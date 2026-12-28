@@ -97,7 +97,7 @@ createPromptComposition({
 });
 ```
 
-Add `after` to close the wrapper. Components are separated by a line break.
+Add `after` to close the wrapper. `before` must return a string; an empty one adds nothing. Components are separated by a line break.
 
 ---
 

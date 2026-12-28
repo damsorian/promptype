@@ -18,7 +18,7 @@ import {
   BuildOptions,
 } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
-import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
+import { assertKnownOptions, parseWithSchema } from '../utils/errors/index.js';
 
 /**
  * Options accepted by {@link createPromptComposition}.
@@ -202,6 +202,7 @@ function _groupByMessage(items: readonly CompositionItem[]): MessageGroup[] {
  * @param key The component key (used in wrapper formatting)
  * @param wrapperStyle The wrapper style to apply
  * @returns The wrapped content
+ * @throws {Error} When a function of a custom wrapper does not return a string
  * @internal
  */
 function _applyWrapper(content: string, key: string, wrapperStyle: WrapperStyle): string {
@@ -225,8 +226,15 @@ function _applyWrapper(content: string, key: string, wrapperStyle: WrapperStyle)
   }
 
   // Custom wrapper
-  const before = wrapperStyle.before(key);
-  const after = wrapperStyle.after?.(key) ?? '';
+  const before: unknown = wrapperStyle.before(key);
+  const after: unknown = wrapperStyle.after?.(key) ?? '';
+  if (typeof before !== 'string' || typeof after !== 'string') {
+    const name = typeof before !== 'string' ? 'before' : 'after';
+    throw new Error(
+      `[Promptype] The "${name}" function of componentWrapper must return a string for component "${key}".\n` +
+        `> Return an empty string to add nothing.`,
+    );
+  }
   return `${before}${content}${after}`;
 }
 
@@ -462,24 +470,13 @@ export function createPromptComposition<
     groups: ChatMessage[];
     componentsMetadata: ComponentMetadata[];
   } => {
-    const validation = finalSchema.safeParse(data);
-    if (!validation.success) {
-      throw new Error(formatValidationError(validation.error, `Composition "${id}"`), {
-        cause: validation.error,
-      });
-    }
+    const validatedData = parseWithSchema(finalSchema, data, `Composition "${id}"`);
 
     // Each component parses its own fields from the original input with its own schema,
     // so transforms are not applied on top of the result of the composition schema
     const input = data as Readonly<Record<string, unknown>>; // finalSchema accepts only objects
 
-    const contextValidation = contextSchema.safeParse(context);
-    if (!contextValidation.success) {
-      throw new Error(
-        formatValidationError(contextValidation.error, `Context of composition "${id}"`),
-        { cause: contextValidation.error },
-      );
-    }
+    parseWithSchema(contextSchema, context, `Context of composition "${id}"`);
 
     const componentsMetadata: ComponentMetadata[] = [];
     const groups = messageGroups.map(({ role, components: groupComponents }) => {
@@ -497,7 +494,7 @@ export function createPromptComposition<
       return { role, content: _joinTexts(texts) };
     });
 
-    return { validatedData: validation.data, groups, componentsMetadata };
+    return { validatedData, groups, componentsMetadata };
   };
 
   // --- Returned Object Implementation ---
