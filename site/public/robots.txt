@@ -1,0 +1,6 @@
+# Search engines and AI agents can read the whole site.
+# Guide for AI agents: https://promptype.ai/llms.txt
+User-agent: *
+Allow: /
+
+Sitemap: https://promptype.ai/sitemap.xml
