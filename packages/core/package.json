@@ -1,6 +1,6 @@
 {
   "name": "promptype",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Build LLM prompts from typed, reusable components",
   "type": "module",
   "main": "dist/index.js",
@@ -52,7 +52,7 @@
     "url": "git+https://github.com/damsorian/promptype.git",
     "directory": "packages/core"
   },
-  "homepage": "https://github.com/damsorian/promptype#readme",
+  "homepage": "https://promptype.ai",
   "bugs": {
     "url": "https://github.com/damsorian/promptype/issues"
   },

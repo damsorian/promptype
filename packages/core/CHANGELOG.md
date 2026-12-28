@@ -1,5 +1,11 @@
 # Changelog — promptype
 
+## 3.0.1
+
+### Patch Changes
+
+- Add a demo to the README, and link the package to its new site, https://promptype.ai. The code does not change.
+
 ## 3.0.0
 
 ### Major Changes

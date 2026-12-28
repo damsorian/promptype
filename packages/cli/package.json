@@ -1,6 +1,6 @@
 {
   "name": "promptype-cli",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Write the final text of your Promptype prompts to files, to review them in pull requests",
   "type": "module",
   "bin": {
@@ -39,7 +39,7 @@
     "url": "git+https://github.com/damsorian/promptype.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/damsorian/promptype#readme",
+  "homepage": "https://promptype.ai",
   "bugs": {
     "url": "https://github.com/damsorian/promptype/issues"
   },
@@ -51,7 +51,7 @@
     "commander": "^15.1.0"
   },
   "devDependencies": {
-    "promptype": "3.0.0",
+    "promptype": "3.0.1",
     "tsx": "4.23.15"
   }
 }
