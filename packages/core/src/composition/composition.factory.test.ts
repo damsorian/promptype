@@ -3,7 +3,7 @@ import { createPromptComponent } from '../component';
 import { createPromptComposition } from './composition.factory';
 import { createCompositionPattern } from './pattern/composition-pattern.factory';
 import { RACE_PATTERN } from './pattern/composition-pattern.prebuilt';
-import type { ComposableComponent, MessageRole, WrapperStyle } from './composition.types';
+import type { ComposableComponent, WrapperStyle } from './composition.types';
 
 describe('createPromptComposition', () => {
   const userComponent = createPromptComponent({
@@ -79,12 +79,9 @@ describe('createPromptComposition', () => {
       const composition = createPromptComposition({
         id: 'prototype',
         components: [component, taskComponent],
-        messageRoles: { task: 'user' },
       });
 
-      expect(composition.build({ toString: 'x', task: 'help' }).asMessages()).toEqual([
-        { role: 'user', content: 'Task: help' },
-      ]);
+      expect(composition.build({ toString: 'x', task: 'help' }).asString()).toBe('x\nTask: help');
     });
 
     it.each([
@@ -259,19 +256,6 @@ describe('createPromptComposition', () => {
       }).toThrow(/Duplicate component key "duplicate-key"/);
     });
 
-    it.each([
-      ['a key that is not a component', { rol: 'system' }, /has "rol", which is not a component/],
-      ['an unknown role', { role: 'tool' }, /Invalid role "tool" for component "role"/],
-    ])('should reject messageRoles with %s', (_name, messageRoles, message) => {
-      expect(() =>
-        createPromptComposition({
-          id: 'roles',
-          components: [userComponent, taskComponent],
-          messageRoles: messageRoles as Record<string, MessageRole>,
-        }),
-      ).toThrow(message);
-    });
-
     it.each(['XML', '', null, { after: () => '' }, { before: () => '', after: 'x' }])(
       'should reject the componentWrapper %j',
       (componentWrapper) => {
@@ -293,22 +277,6 @@ describe('createPromptComposition', () => {
       expect(() => createPromptComposition({ components } as never)).toThrow(
         /Invalid composition ID: "undefined"/,
       );
-    });
-
-    it('should handle empty messageRoles object', () => {
-      const composition = createPromptComposition({
-        id: 'empty-message-roles',
-        components: [userComponent, taskComponent],
-        messageRoles: {}, // Empty object - all components filtered out
-      });
-
-      const prompt = composition.build({
-        role: 'assistant',
-        task: 'help users',
-      });
-
-      const messages = prompt.asMessages();
-      expect(messages).toEqual([]); // No component has a role
     });
 
     describe('components that render empty', () => {
@@ -356,54 +324,16 @@ describe('createPromptComposition', () => {
         expect(composition.build({ task: 'help' }).asString()).toBe(expected);
       });
 
-      it('should not create a message with messageRoles', () => {
-        const composition = createPromptComposition({
-          id: 'empty-message',
-          components: [userComponent, noteComponent, taskComponent],
+      it('should return no text and no messages when all are empty', () => {
+        const prompt = createPromptComposition({
+          id: 'all-empty',
+          components: [noteComponent, hintComponent],
           componentWrapper: 'xml',
-          messageRoles: { role: 'system', note: 'user', task: 'user' },
-        });
+        }).build({});
 
-        const prompt = composition.build({ role: 'assistant', task: 'help' });
-
-        expect(prompt.asMessages()).toEqual([
-          { role: 'system', content: '<role>\nYou are a assistant.\n</role>' },
-          { role: 'user', content: '<task>\nTask: help\n</task>' },
-        ]);
-      });
-
-      it('should return no messages when only unmapped components have content', () => {
-        const composition = createPromptComposition({
-          id: 'mapped-empty',
-          components: [noteComponent, taskComponent],
-          messageRoles: { note: 'system' },
-        });
-
-        const prompt = composition.build({ task: 'help' });
-
-        expect(prompt.asString()).toBe('Task: help');
+        expect(prompt.asString()).toBe('');
         expect(prompt.asMessages()).toEqual([]);
       });
-
-      it.each([
-        { name: 'without messageRoles', messageRoles: undefined },
-        { name: 'with messageRoles', messageRoles: { note: 'system', hint: 'user' } },
-      ] as const)(
-        'should return no text and no messages when all are empty, $name',
-        ({ messageRoles }) => {
-          const composition = createPromptComposition({
-            id: 'all-empty',
-            components: [noteComponent, hintComponent],
-            componentWrapper: 'xml',
-            messageRoles,
-          });
-
-          const prompt = composition.build({});
-
-          expect(prompt.asString()).toBe('');
-          expect(prompt.asMessages()).toEqual([]);
-        },
-      );
 
       it.each([' ', '\n'])('should keep whitespace-only content %j', (note) => {
         const composition = createPromptComposition({
@@ -488,18 +418,15 @@ describe('createPromptComposition', () => {
   });
 
   it('should expose its configuration', () => {
-    const messageRoles = { role: 'system', task: 'user' } as const;
     const composition = createPromptComposition({
       id: 'test-composition',
       description: 'Answers questions',
       components: [userComponent, taskComponent],
-      messageRoles,
     });
 
     expect(composition.id).toBe('test-composition');
     expect(composition.description).toBe('Answers questions');
     expect(composition.components).toEqual([userComponent, taskComponent]);
-    expect(composition.messageRoles).toBe(messageRoles);
     expect(composition.componentWrapper).toBe('none');
   });
 
@@ -661,35 +588,6 @@ describe('createPromptComposition', () => {
     expect(prompt.asMessages()).toEqual([
       { role: 'system', content: 'You are a assistant.\nTask: help users' },
     ]);
-  });
-
-  it('should return one message per component with its role, in component order', () => {
-    const composition = createPromptComposition({
-      id: 'messages-custom',
-      components: [userComponent, taskComponent, rulesComponent],
-      messageRoles: { rules: 'assistant', role: 'system', task: 'user' },
-    });
-
-    const prompt = composition.build({ role: 'assistant', task: 'help users', rules: 'be polite' });
-
-    expect(prompt.asMessages()).toEqual([
-      { role: 'system', content: 'You are a assistant.' },
-      { role: 'user', content: 'Task: help users' },
-      { role: 'assistant', content: 'Rules: be polite' },
-    ]);
-  });
-
-  it('should leave out the components without a role from the messages, not from the text', () => {
-    const composition = createPromptComposition({
-      id: 'messages-filter',
-      components: [userComponent, taskComponent, rulesComponent],
-      messageRoles: { role: 'system' },
-    });
-
-    const prompt = composition.build({ role: 'assistant', task: 'help users', rules: 'be polite' });
-
-    expect(prompt.asMessages()).toEqual([{ role: 'system', content: 'You are a assistant.' }]);
-    expect(prompt.asString()).toBe('You are a assistant.\nTask: help users\nRules: be polite');
   });
 
   it('should throw error for missing required components in pattern', () => {
@@ -1054,14 +952,14 @@ describe('createPromptComposition', () => {
       ).toThrow(message);
     });
 
-    it('should reject messageRoles together with groups', () => {
-      expect(() =>
-        createPromptComposition({
-          id: 'both',
-          components: [{ role: 'user', components: [taskComponent] }],
-          messageRoles: { task: 'user' },
-        }),
-      ).toThrow('has role groups and messageRoles');
+    it('should reject messageRoles, which role groups replace', () => {
+      const config = {
+        id: 'legacy',
+        components: [taskComponent],
+        messageRoles: { task: 'user' },
+      };
+
+      expect(() => createPromptComposition(config)).toThrow('Unknown option "messageRoles"');
     });
   });
 });

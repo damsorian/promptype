@@ -74,24 +74,6 @@ chatPrompt.asString('system');
 
 Add the messages of the conversation in your code, or let your framework do it.
 
-### Migrate from `messageRoles`
-
-`messageRoles` still works, but it is deprecated and the next major version removes it. Replace it with groups:
-
-```ts
-// Before
-components: [role, task],
-messageRoles: { role: 'system', task: 'user' },
-
-// After
-components: [
-  { role: 'system', components: [role] },
-  { role: 'user', components: [task] },
-],
-```
-
-Two things change: consecutive components of a group are one message, and a component outside a group is `system` instead of being left out of `asMessages()`.
-
 ---
 
 ## 🎁 Wrappers

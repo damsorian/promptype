@@ -734,15 +734,5 @@ describe('generatePreviews', () => {
 
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });
-
-    it('should keep every component in the preview with messageRoles', async () => {
-      const composition = createPromptComposition({
-        id: 'a',
-        components: [instructions, note],
-        messageRoles: { instructions: 'user' },
-      });
-
-      expect(await preview(composition)).toBe('Be brief.\nA note.\n');
-    });
   });
 });

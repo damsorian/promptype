@@ -13,10 +13,8 @@ export interface BuildTarget {
     id: string;
     schema: Parameters<typeof analyzeFixtureStatus>[0];
     build: (data: Record<string, unknown>) => {
-      asString: () => string;
       asMessages: () => { role: string; content: string }[];
     };
-    messageRoles?: Readonly<Record<string, string>>;
   };
   name: string;
   data: Record<string, unknown>;

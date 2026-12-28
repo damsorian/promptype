@@ -89,13 +89,7 @@ function renderPrompt(
   composition: BuildTarget['composition'],
   data: Record<string, unknown>,
 ): string {
-  const prompt = composition.build(data);
-  // With messageRoles, components without a role are only in the text
-  if (composition.messageRoles) {
-    return prompt.asString();
-  }
-
-  const messages = prompt.asMessages();
+  const messages = composition.build(data).asMessages();
   const [message] = messages;
   if (!message) {
     return '';

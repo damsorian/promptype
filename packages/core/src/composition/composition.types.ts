@@ -229,16 +229,6 @@ export interface PromptCompositionConfig<
    * @default 'none'
    */
   componentWrapper?: WrapperStyle;
-
-  /**
-   * Component keys mapped to message roles for multi-message output.
-   * When provided, asMessages() will generate multiple messages instead of a single system message.
-   * Components without a role are left out of asMessages(). A key that matches no component throws.
-   * @deprecated Group the components instead: `components: [{ role: 'user', components: [task] }]`.
-   * It cannot be combined with role groups, and the next major version removes it.
-   * @example { role: 'system', task: 'user', examples: 'assistant' }
-   */
-  messageRoles?: Record<string, MessageRole>;
 }
 
 /**
