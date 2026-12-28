@@ -92,6 +92,7 @@ describe('generatePreviews', () => {
       expect(await listing()).toEqual(['a_ok.txt', 'a_other.txt', 'b_ok.txt']);
       expect(await read('a_other.txt')).toBe('Q=y\n');
       expect(mockLogger.success).toHaveBeenCalledWith('Generated: a_ok.txt');
+      expect(mockLogger.warnDetail).not.toHaveBeenCalled();
     });
 
     it('should create the output directory and its parents, relative to the working directory', async () => {
@@ -209,6 +210,33 @@ describe('generatePreviews', () => {
       );
     });
 
+    it('should list the only field of the input and of the context', async () => {
+      const composition = createPromptComposition({
+        id: 'one',
+        components: [
+          createPromptComponent({
+            key: 'k',
+            schema: z.object({ q: z.string() }),
+            contextSchema: z.object({ language: z.string() }),
+            template: ({ input, context }) => `${input.q} in ${context.language}`,
+          }),
+        ],
+      });
+      const registry = registryOf({
+        composition,
+        fixtures: { ok: { q: 'x' } },
+        context: { language: 'Spanish' },
+      });
+
+      await generatePreviews(registry, { outdir });
+
+      expect(await read('one_ok.txt')).toBe(
+        '---\nComposition ID: one\nFixture: ok (complete - 1/1)\n' +
+          'Schema Fields:\n  ✓ q (required)\nContext Fields:\n  ✓ language (required)\n---\n' +
+          'x in Spanish\n',
+      );
+    });
+
     it('should leave out the field list for a composition without fields', async () => {
       const composition = createPromptComposition({
         id: 'static',
@@ -242,8 +270,8 @@ describe('generatePreviews', () => {
   describe('incomplete fixtures', () => {
     it('should fill the missing fields with placeholders, warn and count the warning', async () => {
       const registry = registryOf(
-        entry(createComposition('a', z.object({ q: z.string(), r: z.string() })), {
-          complete: { q: 'x', r: 'y' },
+        entry(createComposition('a', z.object({ q: z.string(), r: z.string(), s: z.string() })), {
+          complete: { q: 'x', r: 'y', s: 'z' },
           partial: { q: 'x' },
           empty: {},
         }),
@@ -252,7 +280,7 @@ describe('generatePreviews', () => {
       const stats = await generatePreviews(registry, { outdir, metadata: false });
 
       expect(stats).toEqual({ totalBuilds: 3, totalWarnings: 2, totalFailed: 0 });
-      expect(mockLogger.warnDetail).toHaveBeenCalledWith('partial fixture (missing: r)');
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith('partial fixture (missing: r, s)');
       expect(mockLogger.warnDetail).toHaveBeenCalledWith(
         'placeholder fixture (no required inputs provided)',
       );
@@ -296,12 +324,20 @@ describe('generatePreviews', () => {
     });
 
     it('should warn about fixture fields that are not in the schema', async () => {
-      const registry = registryOf(entry(createComposition('a'), { typo: { q: 'x', nmae: 'x' } }));
+      const registry = registryOf(
+        entry(createComposition('a'), {
+          one: { q: 'x', nmae: 'x' },
+          several: { q: 'x', nmae: 'x', b: 1 },
+        }),
+      );
 
       const stats = await generatePreviews(registry, { outdir, metadata: false });
 
-      expect(stats.totalBuilds).toBe(1);
-      expect(mockLogger.warnDetail).toHaveBeenCalledWith('fields not in the schema: nmae');
+      expect(stats).toEqual({ totalBuilds: 2, totalWarnings: 0, totalFailed: 0 });
+      expect(mockLogger.warnDetail.mock.calls).toEqual([
+        ['fields not in the schema: nmae'],
+        ['fields not in the schema: nmae, b'],
+      ]);
     });
   });
 
@@ -355,6 +391,8 @@ describe('generatePreviews', () => {
           trigger: z.string(),
           tags: z.array(z.string()),
           profile: z.object({ name: z.string(), nickname: z.string().optional() }),
+          pair: z.tuple([z.string(), z.number()]),
+          nothing: z.null(),
           count: z.number(),
           big: z.object({ n: z.bigint() }),
         }),
@@ -371,7 +409,8 @@ describe('generatePreviews', () => {
           'Reason: unfilled placeholder\n' +
           'Placeholders:\n' +
           '- tags: ["{{tags}}"]\n' +
-          '- profile: {"name":"{{profile.name}}"}\n',
+          '- profile: {"name":"{{profile.name}}"}\n' +
+          '- pair: ["{{pair}}",0]\n',
       );
       expect(mockLogger.warn).toHaveBeenCalledWith(
         'strict/partial: using fallback preview, the prompt does not build with placeholders',
@@ -381,14 +420,21 @@ describe('generatePreviews', () => {
     it('should name the fields that need a value in the fixture', async () => {
       const composition = createStrictComposition(
         'sku',
-        z.object({ sku: z.string().regex(/^SKU-\d{4}$/) }),
+        z.object({
+          sku: z.string().regex(/^SKU-\d{4}$/),
+          name: z.string(),
+          zip: z.string().regex(/^\d{5}$/),
+        }),
       );
+      const fixtures = { several: {}, one: { zip: '12345' } };
 
-      await generatePreviews(registryOf(composition), { outdir });
+      await generatePreviews(registryOf(entry(composition, fixtures)), { outdir });
 
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        'sku/placeholder: using fallback preview, the prompt does not build with placeholders (add to the fixture: sku)',
-      );
+      const message = 'using fallback preview, the prompt does not build with placeholders';
+      expect(mockLogger.warn.mock.calls).toEqual([
+        [`sku/several: ${message} (add to the fixture: sku, zip)`],
+        [`sku/one: ${message} (add to the fixture: sku)`],
+      ]);
     });
 
     it('should keep building when a placeholder or a fixture value cannot be written as JSON', async () => {
@@ -472,7 +518,11 @@ describe('generatePreviews', () => {
       const result = generatePreviews(registry, { outdir });
 
       await expect(result).rejects.toThrow(UserError);
-      await expect(result).rejects.toThrow(`Cannot create the output directory: ${outdir}\n`);
+      await expect(result).rejects.toThrow(
+        `Cannot create the output directory: ${outdir}\nReason: EEXIST`,
+      );
+      const { cause } = (await result.catch((error: unknown) => error)) as Error;
+      expect(cause).toMatchObject({ code: 'EEXIST' });
     });
   });
 
@@ -563,7 +613,8 @@ describe('generatePreviews', () => {
         const registry = registryOf(entry(createComposition('a'), { [name]: { q: 'x' } }));
 
         await expect(generatePreviews(registry, { outdir })).rejects.toThrow(
-          /Invalid fixture name [^]* in composition "a"/,
+          `Invalid fixture name ${JSON.stringify(name)} in composition "a".\n` +
+            'Fixture names are used in file names: they cannot be empty or contain < > : " / \\ | ? * or invisible characters.',
         );
         expect(await listing()).toEqual(['a_stale.txt']);
       },
@@ -583,7 +634,8 @@ describe('generatePreviews', () => {
             );
 
       await expect(generatePreviews(registry, { outdir })).rejects.toThrow(
-        /write the same preview file/,
+        `Fixtures "${id1}/${name1}" and "${id2}/${name2}" write the same preview file: ${id2}_${name2}.txt\n` +
+          'Rename one of the fixtures.',
       );
       expect(existsSync(outdir)).toBe(false);
     });
@@ -647,19 +699,20 @@ describe('generatePreviews', () => {
     });
 
     it('should remove only .txt files, never directories, and only of the target compositions', async () => {
-      await seed('a_old.txt', 'b_old.txt', 'ab.txt', 'a_old.md', 'notes.txt');
+      const kept = [
+        'a_old.md',
+        'a_old.txt.bak',
+        'ab.txt',
+        'b_old.txt',
+        'my-a_old.txt',
+        'notes.txt',
+      ];
+      await seed('a_old.txt', ...kept);
       await mkdir(join(outdir, 'a_dir.txt'));
 
       await generatePreviews(registry(), { outdir, compositionId: 'a' });
 
-      expect(await listing()).toEqual([
-        'a_dir.txt',
-        'a_ok.txt',
-        'a_old.md',
-        'ab.txt',
-        'b_old.txt',
-        'notes.txt',
-      ]);
+      expect(await listing()).toEqual(['a_dir.txt', 'a_ok.txt', ...kept]);
     });
 
     it('should keep the previews of a composition whose id continues the target id', async () => {
@@ -753,7 +806,11 @@ describe('generatePreviews', () => {
   describe('context', () => {
     const language = createPromptComponent({
       key: 'language',
-      contextSchema: z.object({ language: z.string(), tone: z.string().optional() }),
+      contextSchema: z.object({
+        language: z.string(),
+        plan: z.string().default('free'),
+        tone: z.string().optional(),
+      }),
       template: ({ context }) => `Answer in ${context.language}.`,
     });
     const composition = createPromptComposition({ id: 'a', components: [language] });
@@ -767,7 +824,7 @@ describe('generatePreviews', () => {
       expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 0, totalFailed: 0 });
       expect(await read('a_placeholder.txt')).toBe(
         '---\nComposition ID: a\nFixture: placeholder (complete - no required fields)\n' +
-          'Context Fields:\n  ✓ language (required)\n  ○ tone (optional) → not provided\n---\n' +
+          'Context Fields:\n  ✓ language (required)\n  ○ plan (optional) → not provided\n  ○ tone (optional) → not provided\n---\n' +
           'Answer in Spanish.\n',
       );
     });
@@ -804,22 +861,51 @@ describe('generatePreviews', () => {
       expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
     });
 
-    it('should name the context fields that no placeholder fits', async () => {
+    it('should fail when a rule throws with a complete fixture, also without the context', async () => {
+      const link = createPromptComposition({
+        id: 'a',
+        components: [
+          language,
+          createPromptComponent({
+            key: 'link',
+            schema: z.object({ url: z.string() }),
+            template: '{{url}}',
+          }),
+        ],
+        augmentSchema: (schema) => schema.refine(({ url }) => new URL(url).port === ''),
+      });
+
+      const stats = await generatePreviews(
+        registryOf({ composition: link, fixtures: { bad: { url: 'not a url' } } }),
+        { outdir, metadata: false },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+      expect(await read('a_bad.txt')).toContain('Preview failed');
+    });
+
+    it.each([
+      ['code, zip', {}],
+      ['code', { zip: '12345' }],
+    ])('should name the context fields that no placeholder fits: %s', async (fields, context) => {
       const code = createPromptComposition({
         id: 'a',
         components: [
           createPromptComponent({
             key: 'code',
-            contextSchema: z.object({ code: z.string().regex(/^[A-Z]{3}-[0-9]{4}$/) }),
-            template: ({ context }) => context.code,
+            contextSchema: z.object({
+              code: z.string().regex(/^[A-Z]{3}-[0-9]{4}$/),
+              zip: z.string().regex(/^[0-9]{5}$/),
+            }),
+            template: ({ context: values }) => `${values.code} ${values.zip}`,
           }),
         ],
       });
 
-      await generatePreviews(registryOf(code), { outdir });
+      await generatePreviews(registryOf({ composition: code, context }), { outdir });
 
       expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('(add to the context: code)'),
+        expect.stringContaining(`(add to the context: ${fields})`),
       );
       expect(await read('a_placeholder.txt')).toContain('- context.code: ');
     });
@@ -830,6 +916,25 @@ describe('generatePreviews', () => {
       });
 
       expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should list every missing context field in the warning', async () => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'k',
+            contextSchema: z.object({ language: z.string(), plan: z.string() }),
+            template: ({ context }) => `${context.language} ${context.plan}`,
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf(composition), { outdir });
+
+      expect(mockLogger.warnDetail.mock.calls).toEqual([
+        ['missing context: language, plan (add it to the registry entry)'],
+      ]);
     });
   });
 });

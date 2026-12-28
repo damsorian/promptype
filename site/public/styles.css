@@ -1073,6 +1073,11 @@ td {
   font: 600 2.25rem/1 var(--display);
 }
 
+.missing {
+  min-height: 50vh;
+  padding: clamp(3rem, 10vh, 8rem) var(--gutter);
+}
+
 .source {
   margin-top: 1.5rem;
   font-size: 1rem;

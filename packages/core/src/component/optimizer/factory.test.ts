@@ -148,6 +148,14 @@ describe('optimizeInput', () => {
     expect(metadata.keysOptimized).toEqual(['ok']);
   });
 
+  it('should not optimize a value when only one of its branches is too deep', () => {
+    const deep = Array.from({ length: 21 }).reduce<unknown>((value) => ({ n: value }), 1);
+
+    const { metadata } = optimizeInput({ data: { shallow: 1, deep } }, { toon: true });
+
+    expect(metadata.keysOptimized).toEqual([]);
+  });
+
   it('should handle empty input object', () => {
     const input = {};
     const config: OptimizerConfig = { toon: true };
@@ -198,7 +206,10 @@ describe('validateOptimizerConfig', () => {
   it.each([
     [{ toom: true }, /Unknown option "toom" in optimizer of component "a"/],
     [{ toon: { keyFolding: 'safe' } }, /Unknown option "keyFolding" in "toon"/],
-    [{ toon: 'yes' }, /Invalid "toon" option in optimizer of component "a"/],
+    [
+      { toon: 'yes' },
+      /Invalid "toon" option in optimizer of component "a"\.\n> Use true, false or an object with TOON options\./,
+    ],
     [{ toon: null }, /Invalid "toon" option/],
     [{ toon: { delimiter: ';' } }, /Invalid TOON options in optimizer of component "a"/],
     [{ toon: { indentSize: -1 } }, /Invalid TOON options/],
@@ -218,7 +229,21 @@ describe('validateOptimizerConfig errors', () => {
       expect((error as Error).message).toMatch(
         /^\[Promptype\] Invalid TOON options in optimizer of component "a"\.\n> /,
       );
+      expect((error as Error).message).toContain(((error as Error).cause as Error).message);
       expect((error as Error).cause).toBeInstanceOf(Error);
     }
+  });
+
+  it('should show the reason when reading an option throws a value that is not an Error', () => {
+    const toon = {
+      get delimiter(): never {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- code of the user can do it
+        throw 'boom';
+      },
+    };
+
+    expect(() => {
+      validateOptimizerConfig({ toon }, 'component "a"');
+    }).toThrow('Invalid TOON options in optimizer of component "a".\n> boom');
   });
 });

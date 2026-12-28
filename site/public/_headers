@@ -5,3 +5,16 @@
 
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The Markdown files repeat the pages, so search engines should show the pages
+/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://promptype.ai/>; rel="canonical"
+
+/guide/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://promptype.ai/guide/>; rel="canonical"
+
+/guide/:page/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: <https://promptype.ai/guide/:page/>; rel="canonical"

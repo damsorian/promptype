@@ -90,17 +90,49 @@ describe('Promptype', () => {
       );
     });
 
-    it.each([
-      ['an id', { schema: {}, build: (): undefined => undefined }],
-      ['a schema', { id: 'x', build: (): undefined => undefined }],
-      ['a build function', { id: 'x', schema: {}, build: 5 }],
-    ])('should reject a composition without %s', (_name, composition) => {
-      expect(() => new Promptype({ compositions: [composition as never] })).toThrow(
+    it.each(['id', 'schema', 'contextSchema', 'build'] as const)(
+      'should reject a composition without %s',
+      (member) => {
+        const composition = Object.fromEntries(
+          Object.entries(composition1).filter(([name]) => name !== member),
+        );
+
+        expect(() => new Promptype({ compositions: [composition as never] })).toThrow(
+          /Registry entry 0 is not valid/,
+        );
+        expect(() => new Promptype({ compositions: [{ composition } as never] })).toThrow(
+          /Registry entry 0 is not valid/,
+        );
+      },
+    );
+
+    it('should reject a composition of a version without contextSchema, and explain it', () => {
+      const legacy = { ...composition1, contextSchema: undefined };
+
+      expect(() => new Promptype({ compositions: [legacy as never] })).toThrow(
+        '[Promptype] Registry entry 0 is not valid.\n' +
+          '> Pass a composition or { composition, fixtures }, with a composition made by createPromptComposition() of this version of promptype.',
+      );
+    });
+
+    it('should reject a composition whose build is not a function', () => {
+      const broken = { ...composition1, build: 5 };
+
+      expect(() => new Promptype({ compositions: [broken as never] })).toThrow(
         /Registry entry 0 is not valid/,
       );
-      expect(() => new Promptype({ compositions: [{ composition } as never] })).toThrow(
-        /Registry entry 0 is not valid/,
+    });
+
+    it('should give the position of the entry that is not valid', () => {
+      expect(() => new Promptype({ compositions: [composition1, null as never] })).toThrow(
+        /Registry entry 1 is not valid/,
       );
+    });
+
+    it.each([5, null, [{ role: 'x' }]])('should reject the context %j', (context) => {
+      expect(
+        () => new Promptype({ compositions: [{ composition: composition1, context } as never] }),
+      ).toThrow('Context of registry entry "comp-1" must be an object');
     });
 
     it.each([5, null, [{ role: 'x' }]])('should reject the fixtures %j', (fixtures) => {
@@ -129,9 +161,19 @@ describe('Promptype', () => {
       expect(
         () =>
           new Promptype({
-            compositions: [composition1, composition1, composition1, composition2, composition2],
+            compositions: [
+              composition1,
+              composition1,
+              composition1,
+              composition3,
+              composition2,
+              composition2,
+            ],
           }),
-      ).toThrow('> Duplicate IDs: comp-1, comp-2\n');
+      ).toThrow(
+        '> Duplicate IDs: comp-1, comp-2\n' +
+          '> All composition IDs must be unique within the registry.',
+      );
     });
   });
 
@@ -190,7 +232,7 @@ describe('Promptype', () => {
     );
   });
 
-  it('should keep the example context of an entry, and reject one that is not an object', () => {
+  it('should keep the example context of an entry', () => {
     const composition = createPromptComposition({
       id: 'with-context',
       components: [createPromptComponent({ key: 'notice', template: 'Be brief.' })],
@@ -200,11 +242,5 @@ describe('Promptype', () => {
     expect(
       new Promptype({ compositions: [{ composition, context }] }).getComposition('with-context'),
     ).toEqual({ composition, context });
-    expect(
-      () =>
-        new Promptype({
-          compositions: [{ composition, context: ['x'] as unknown as Record<string, unknown> }],
-        }),
-    ).toThrow('Context of registry entry "with-context" must be an object');
   });
 });

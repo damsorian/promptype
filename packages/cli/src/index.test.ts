@@ -3,6 +3,11 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { program } from 'commander';
+import { buildCommand } from './commands/build.js';
+
+// Only for the tests that run the entry point in this process; `run()` starts a new one
+vi.mock('./commands/build.js');
 
 const entryPoint = fileURLToPath(new URL('./index.ts', import.meta.url));
 const coreEntry = import.meta.resolve('../../core/src/index.ts');
@@ -182,6 +187,68 @@ describe('promptype CLI', () => {
 
       expect(status).toBe(1);
       expect(stderr).toContain(message);
+    });
+  });
+
+  describe('options given to the build command', () => {
+    const { argv } = process;
+    const defaults = {
+      outdir: '.promptype/builds',
+      config: 'promptype.config.ts',
+      metadata: true,
+      clean: true,
+    };
+
+    beforeAll(async () => {
+      process.argv = ['node', 'promptype', 'build'];
+      await import('./index.js');
+    });
+
+    beforeEach(() => {
+      vi.mocked(buildCommand).mockClear();
+    });
+
+    afterAll(() => {
+      process.argv = argv;
+    });
+
+    it.each([
+      [[], undefined, defaults],
+      [['a'], 'a', defaults],
+      [
+        ['a', '-f', 'ok', '-o', 'out', '-c', 'other.config.ts', '--no-metadata', '--no-clean'],
+        'a',
+        {
+          fixture: 'ok',
+          outdir: 'out',
+          config: 'other.config.ts',
+          metadata: false,
+          clean: false,
+        },
+      ],
+    ])('should parse %j', async (args, compositionId, options) => {
+      await program.parseAsync(['build', ...args], { from: 'user' });
+
+      expect(vi.mocked(buildCommand).mock.calls).toEqual([[compositionId, options]]);
+    });
+
+    it('should reject an empty value before building', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('exit');
+      });
+
+      try {
+        await expect(
+          program.parseAsync(['build', '--outdir', ' '], { from: 'user' }),
+        ).rejects.toThrow('exit');
+        expect(exit).toHaveBeenCalledWith(1);
+      } finally {
+        exit.mockRestore();
+        stderr.mockRestore();
+      }
+
+      expect(buildCommand).not.toHaveBeenCalled();
     });
   });
 

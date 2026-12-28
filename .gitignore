@@ -16,6 +16,11 @@ coverage
 # Build
 dist
 site/public/guide
+site/public/404.html
+site/public/index.md
+site/public/llms.txt
+site/public/llms-full.txt
+site/public/sitemap.xml
 .wrangler
 
 # Temp

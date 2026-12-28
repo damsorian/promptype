@@ -2,15 +2,19 @@
 
 The site of promptype.ai: static files served by Cloudflare Workers.
 
-- `public/`: the landing page. Edit these files directly.
-- `build-guide.mjs`: turns `docs/learn/*.md` into the pages of `/guide/`, with the header and footer of the landing page. Git ignores the result.
+- `public/`: the landing page, `robots.txt` and the response headers. Edit these files directly.
+- `build.mjs`: writes the rest of the files in `public/`. Git ignores them.
+  - `/guide/`: a page for each file of `docs/learn`, with the header and footer of the landing page
+  - `llms.txt`, `llms-full.txt` and an `index.md` next to each page: the same content for AI agents
+  - `sitemap.xml` and `404.html`
+- `pages.mjs`: the title and description of each guide in search results, and the summary in `llms.txt`. Add an entry for each new guide.
 
 From the root of the repository:
 
 ```bash
-npm run site:build    # Build the guide
-npm run site:dev      # Build it and preview the site locally
-npm run site:deploy   # Build it and publish the site to your Cloudflare account
+npm run site:build    # Build the generated files
+npm run site:dev      # Build them and preview the site locally
+npm run site:deploy   # Build them and publish the site to your Cloudflare account
 ```
 
-The code and the errors on the landing page are written by hand. When the API or an error message changes, update them too.
+The code and the errors on the landing page are written by hand. When the API or an error message changes, update them, and the summary in `pages.mjs`.
