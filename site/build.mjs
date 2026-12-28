@@ -69,20 +69,25 @@ function partOf(landing, start, end) {
 
 const landing = readFileSync(join(publicDir, 'index.html'), 'utf8');
 const head = partOf(landing, '<meta charset', '<title>');
-const header = partOf(landing, '<a class="skip"', '<main').replace(
-  'href="/guide/"',
-  'href="/guide/" aria-current="true"',
-);
+const header = partOf(landing, '<a class="skip"', '<main');
+const guideHeader = header.replace('href="/guide/"', 'href="/guide/" aria-current="true"');
 const footer = partOf(landing, '<footer>', '</body>');
 const socialImage = partOf(landing, '<meta property="og:image"', '<link rel="alternate"');
 
-/** The date of the last commit of a file, for the sitemap. */
-function lastChange(path) {
-  return execFileSync('git', ['log', '-1', '--format=%cs', '--', path], {
-    cwd: rootDir,
-    encoding: 'utf8',
-  }).trim();
+function git(...args) {
+  try {
+    const options = { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+    return execFileSync('git', args, options).trim();
+  } catch {
+    return '';
+  }
 }
+
+// Without the full history, every file would get the date of the last commit
+const hasHistory = git('rev-parse', '--is-shallow-repository') === 'false';
+
+/** The date of the last commit of a file. Empty when the history is not available. */
+const lastChange = (path) => (hasHistory ? git('log', '-1', '--format=%cs', '--', path) : '');
 
 function readPage(file, index) {
   const page = PAGES[file];
@@ -153,14 +158,14 @@ function pageHead({ title, description, path }) {
 ${socialImage}`;
 }
 
-function renderDocument(headContent, main) {
+function renderDocument(headContent, main, pageHeader = header) {
   return `<!doctype html>
 <html lang="en">
 <head>
 ${head}${headContent}
 </head>
 <body>
-${header}
+${pageHeader}
 ${main}
 ${footer}</body>
 </html>
@@ -195,6 +200,7 @@ ${body}
 </main>
 <aside class="contents">${sections.length > 0 ? `<p>On this page</p><ul>${sections.join('')}</ul>` : ''}</aside>
 </div>`,
+    guideHeader,
   );
 }
 

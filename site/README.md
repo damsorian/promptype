@@ -17,4 +17,6 @@ npm run site:dev      # Build them and preview the site locally
 npm run site:deploy   # Build them and publish the site to your Cloudflare account
 ```
 
+The site describes the API of this repository. Publish the packages to npm before the site, from a full clone, so the examples work and the sitemap has the right dates.
+
 The code and the errors on the landing page are written by hand. When the API or an error message changes, update them, and the summary in `pages.mjs`.
