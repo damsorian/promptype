@@ -308,6 +308,7 @@ export interface PromptComposition<
    *
    * @example
    * const composition = createPromptComposition({
+   *   id: 'medical-diagnosis',
    *   components: [roleComp, taskComp, rulesComp]
    * });
    *

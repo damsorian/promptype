@@ -80,5 +80,5 @@ When no field has text from users, `components: [role, task]` is enough, and `as
 | ------------------------ | --------------------------------------------------------------------------------------------------------- |
 | You write the code       | TypeScript checks the input and context of `build()`                                                      |
 | You create a component   | Each `{{placeholder}}` is a field that cannot be missing or `null`                                        |
-| You create a composition | The shared fields, the message roles and the pattern                                                      |
+| You create a composition | The component keys, the shared fields, the message roles and the pattern                                  |
 | You build a prompt       | Zod validates the data and the context. If one is invalid, `build()` throws and the model is never called |

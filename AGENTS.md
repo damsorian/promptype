@@ -22,7 +22,7 @@ design-system/ # Brand guide, tokens and components
 site/ # promptype.ai, uses design-system
 
 docs/
-├── conventions/ # Commits, branches, file naming, releases
+├── conventions/ # Commits, branches, file naming, releases, design system
 └── learn/ # Tutorials and guides
 ```
 

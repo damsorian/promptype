@@ -53,7 +53,7 @@ composition-pattern.factory.test.ts   test file
 - **Dots (.)**: Separate logical parts (feature.type.extension)
 - **Hyphens (-)**: Join compound words in feature names
 
-This mirrors how TypeScript uses dots for module structure (`promptype`) and hyphens for package names.
+This mirrors common names: dots in `vitest.config.ts`, hyphens in `promptype-cli`.
 
 ### Benefits
 
@@ -84,7 +84,7 @@ pattern.factory.ts          # Too generic (missing context)
 
 ## Folder Structure
 
-Match file naming with folder organization:
+Match file naming with folder organization. `optimizer/` is the exception: its files have only the type.
 
 ```
 packages/core/src/
@@ -92,8 +92,8 @@ packages/core/src/
 │   ├── component.factory.ts
 │   ├── component.types.ts
 │   └── optimizer/
-│       ├── optimizer.factory.ts
-│       └── optimizer.types.ts
+│       ├── factory.ts
+│       └── types.ts
 ├── composition/
 │   ├── composition.factory.ts
 │   ├── composition.types.ts

@@ -369,7 +369,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const anthropic = new Anthropic();
 
 await anthropic.messages.create({
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',
   max_tokens: 16000,
   system: triagePrompt.asString('system'),
   messages: [{ role: 'user', content: triagePrompt.asString('user') }],
