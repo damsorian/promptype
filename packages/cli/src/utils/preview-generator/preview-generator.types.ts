@@ -12,7 +12,11 @@ export interface BuildTarget {
   composition: {
     id: string;
     schema: Parameters<typeof analyzeFixtureStatus>[0];
-    build: (data: Record<string, unknown>) => {
+    contextSchema?: Parameters<typeof analyzeFixtureStatus>[0];
+    build: (
+      data: Record<string, unknown>,
+      options?: { context?: Record<string, unknown> },
+    ) => {
       asString: () => string;
       asMessages: () => { role: string; content: string }[];
     };
@@ -20,4 +24,5 @@ export interface BuildTarget {
   };
   name: string;
   data: Record<string, unknown>;
+  context?: Record<string, unknown>;
 }

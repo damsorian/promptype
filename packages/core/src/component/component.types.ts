@@ -8,6 +8,34 @@ import type { OptimizerConfig, OptimizationMetadata } from './optimizer/types.js
 export type EmptyShape = Record<never, never>;
 
 /**
+ * Whether an input can be left out: every field of `TInput` is optional, or the fields are
+ * not known, in which case the schema decides when it runs.
+ * @internal
+ */
+export type IsOptionalInput<TInput> = unknown extends TInput
+  ? false
+  : EmptyShape extends TInput
+    ? true
+    : false;
+
+/**
+ * The context that a component receives: typed with a `contextSchema`, any record without it.
+ * @internal
+ */
+export type ContextInput<TContext extends ZodRawShape> = string extends keyof TContext
+  ? Record<string, unknown>
+  : z.input<ZodObject<TContext>>;
+
+/**
+ * The arguments of `render()`. Each one is optional when it has no required field.
+ */
+export type RenderArgs<TInput, TContextInput> = EmptyShape extends TContextInput
+  ? IsOptionalInput<TInput> extends true
+    ? [data?: TInput, context?: TContextInput]
+    : [data: TInput, context?: TContextInput]
+  : [data: TInput, context: TContextInput];
+
+/**
  * Result returned by component.render()
  * Contains the rendered content and metadata about optimization.
  */
@@ -33,8 +61,28 @@ export interface ComponentRenderResult {
  * Parameters passed to template functions when rendering a component.
  *
  * @template TSchema - The Zod shape defining the component's input structure
+ * @template TContext - The Zod shape of `contextSchema`
  */
-export interface TemplateFunctionParams<TSchema extends ZodRawShape> {
+export type TemplateFunctionParams<
+  TSchema extends ZodRawShape,
+  TContext extends ZodRawShape = ZodRawShape,
+> = TemplateInputParams<TSchema> & TemplateContextParams<TContext>;
+
+/**
+ * The context of a template: validated with a `contextSchema`, any record without it.
+ *
+ * @example
+ * // contextSchema: z.object({ language: z.enum(['English', 'Spanish']) })
+ * template: ({ context }) => `Answer in ${context.language}.`
+ */
+export type TemplateContextParams<TContext extends ZodRawShape> = string extends keyof TContext
+  ? { context?: Record<string, unknown> }
+  : { context: z.infer<ZodObject<TContext>> };
+
+/**
+ * The input of a template.
+ */
+export interface TemplateInputParams<TSchema extends ZodRawShape> {
   /**
    * Validated input data matching the component's schema.
    * Type is inferred from the schema definition.
@@ -56,19 +104,6 @@ export interface TemplateFunctionParams<TSchema extends ZodRawShape> {
    * // Optimized: { users: '[1]{id,name}:\n  1,Alice' }
    */
   optimized: { readonly [K in keyof TSchema]?: string };
-
-  /**
-   * Optional context object propagated from composition.
-   * Use for shared data across components (theme, locale, metadata, etc).
-   *
-   * @example
-   * // Access context in template:
-   * template: ({ input, context }) => {
-   *   const locale = context?.locale ?? 'en';
-   *   return locale === 'es' ? `Hola ${input.name}` : `Hello ${input.name}`;
-   * }
-   */
-  context?: Record<string, unknown>;
 }
 
 /**
@@ -83,15 +118,19 @@ export interface TemplateFunctionParams<TSchema extends ZodRawShape> {
  *   return `Hello, ${input.name}!`;
  * };
  */
-export type TemplateFunction<TSchema extends ZodRawShape> = (
-  params: TemplateFunctionParams<TSchema>,
-) => string;
+export type TemplateFunction<
+  TSchema extends ZodRawShape,
+  TContext extends ZodRawShape = ZodRawShape,
+> = (params: TemplateFunctionParams<TSchema, TContext>) => string;
 
 /**
  * @interface PromptComponentConfig
  * Defines the configuration object required to create a new PromptComponent.
  */
-export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape> {
+export interface PromptComponentConfig<
+  TSchema extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = ZodRawShape,
+> {
   /**
    * A unique semantic key for the component (e.g., 'role', 'task', 'rules').
    * This key is used for component identification and pattern validation.
@@ -104,6 +143,16 @@ export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape
    * Optional - if not provided, defaults to an empty object schema.
    */
   schema?: ZodObject<TSchema>;
+
+  /**
+   * A Zod schema for the `context` fields that the template uses.
+   * With it, the template gets a typed and validated context with only these fields.
+   * Without it, the template gets the whole context as it is, not validated.
+   *
+   * @example
+   * contextSchema: z.object({ language: z.enum(['English', 'Spanish']) })
+   */
+  contextSchema?: ZodObject<TContext>;
 
   /**
    * The prompt's template. Can be:
@@ -119,7 +168,7 @@ export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape
    *   return `Role: ${input.role}`;
    * }
    */
-  template: string | TemplateFunction<TSchema>;
+  template: string | TemplateFunction<TSchema, TContext>;
 
   /**
    * Optional optimizer configuration for compact serialization
@@ -140,9 +189,10 @@ export interface PromptComponentConfig<TSchema extends ZodRawShape = ZodRawShape
  * This is the object returned by the `createPromptComponent` factory function.
  * Extends the configuration with readonly properties and adds validation/rendering methods.
  */
-export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> extends Readonly<
-  PromptComponentConfig<TSchema>
-> {
+export interface PromptComponent<
+  TSchema extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = ZodRawShape,
+> extends Readonly<PromptComponentConfig<TSchema, TContext>> {
   /**
    * The Zod schema that defines the component's input variables.
    * Always defined (defaults to empty object schema if not provided in config).
@@ -167,8 +217,9 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * - A/B testing different optimizer configurations
    * - Using a standalone component without composition (rare)
    *
-   * @param data - Input data matching the component's schema. Fields with a default are optional.
-   * @param context - Optional context for cross-component data sharing
+   * @param data - Input data matching the component's schema. Fields with a default are optional,
+   *   and so is `data` when it has no required field.
+   * @param context - Context for cross-component data. Required when `contextSchema` has a required field
    * @returns Object with rendered content and metadata (optimization stats if optimizer configured)
    * @throws Error with formatted validation message if data is invalid
    *
@@ -192,7 +243,6 @@ export interface PromptComponent<TSchema extends ZodRawShape = ZodRawShape> exte
    * const prompt = composition.build(data);
    */
   render(
-    data: z.input<ZodObject<TSchema>>,
-    context?: Record<string, unknown>,
+    ...args: RenderArgs<z.input<ZodObject<TSchema>>, ContextInput<TContext>>
   ): ComponentRenderResult;
 }

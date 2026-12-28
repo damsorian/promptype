@@ -5,7 +5,7 @@
 import { mkdir, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Promptype } from 'promptype';
-import type { BuildOptions, BuildStats } from '../../types.js';
+import type { BuildOptions, BuildStats, FixtureAnalysis } from '../../types.js';
 import { analyzeFixtureStatus } from '../fixture-analyzer/index.js';
 import { logger } from '../logger/index.js';
 import { stripControlCharacters } from '../strip-control-characters/index.js';
@@ -88,8 +88,9 @@ function formatFallbackPreview(
 function renderPrompt(
   composition: BuildTarget['composition'],
   data: Record<string, unknown>,
+  context: Record<string, unknown> | undefined,
 ): string {
-  const prompt = composition.build(data);
+  const prompt = composition.build(data, { context });
   // With messageRoles, components without a role are only in the text
   if (composition.messageRoles) {
     return prompt.asString();
@@ -104,6 +105,21 @@ function renderPrompt(
     return message.content;
   }
   return messages.map(({ role, content }) => `--- ${role} ---\n${content}`).join('\n\n');
+}
+
+/** Lists the fields of a schema for the header, and which ones the example has. */
+function listFields(analysis: FixtureAnalysis, data: Record<string, unknown>): string[] {
+  const required = analysis.requiredFields.map((field) =>
+    analysis.provided.includes(field)
+      ? `  ✓ ${field} (required)`
+      : `  ✗ ${field} (required) → placeholder`,
+  );
+  const optional = analysis.optionalFields.map((field) =>
+    data[field] !== undefined
+      ? `  ✓ ${field} (optional)`
+      : `  ○ ${field} (optional) → not provided`,
+  );
+  return [...required, ...optional];
 }
 
 function resolveFixturesToProcess(
@@ -133,7 +149,7 @@ function collectBuildTargets(registry: Promptype): BuildTarget[] {
   const targets: BuildTarget[] = [];
   const targetsByFile = new Map<string, BuildTarget>();
 
-  for (const { composition, fixtures } of registry.getCompositions()) {
+  for (const { composition, fixtures, context } of registry.getCompositions()) {
     for (const [name, data] of Object.entries(resolveFixturesToProcess(fixtures))) {
       if (name.trim() === '' || UNSAFE_FILENAME_CHARACTERS.test(name)) {
         throw new UserError(
@@ -148,7 +164,7 @@ function collectBuildTargets(registry: Promptype): BuildTarget[] {
         );
       }
 
-      const target: BuildTarget = { composition, name, data };
+      const target: BuildTarget = { composition, name, data, context };
       const filename = getPreviewFilename(target);
       // Some file systems ignore case and Unicode composition ("é" as one or two characters)
       const fileKey = filename.normalize('NFC').toLowerCase();
@@ -253,7 +269,7 @@ async function cleanupStalePreviews(
  * Generate preview files for compositions with fixture data.
  *
  * Creates .txt files in the output directory with:
- * - Optional metadata header (composition id, fixture name, status, fields)
+ * - Optional metadata header (composition id, fixture name, status, input and context fields)
  * - Rendered prompt content
  *
  * @param registry - Promptype registry instance
@@ -312,6 +328,10 @@ export async function generatePreviews(
     // Analyze fixture completeness
     const analysis = analyzeFixtureStatus(composition.schema, data);
 
+    const contextSchema = composition.contextSchema;
+    const contextAnalysis =
+      contextSchema && analyzeFixtureStatus(contextSchema, target.context ?? {});
+
     // Capture warning info for incomplete fixtures (logged after file generation).
     let fixtureWarningMessage: string | undefined;
     if (analysis.status === 'partial') {
@@ -319,6 +339,11 @@ export async function generatePreviews(
     } else if (analysis.status === 'placeholder') {
       fixtureWarningMessage = 'placeholder fixture (no required inputs provided)';
     }
+    const missingContext = contextAnalysis?.missing ?? [];
+    const contextWarningMessage =
+      missingContext.length > 0
+        ? `missing context: ${missingContext.join(', ')} (add it to the registry entry)`
+        : undefined;
 
     const sourceData = data;
     const { data: dataWithPlaceholders, unresolved } = applyMissingPlaceholders(
@@ -327,16 +352,24 @@ export async function generatePreviews(
       analysis.missing,
     );
 
+    const contextWithPlaceholders = contextSchema
+      ? applyMissingPlaceholders(contextSchema, target.context ?? {}, missingContext)
+      : { data: target.context, unresolved: [] };
+    unresolved.push(...contextWithPlaceholders.unresolved);
+
     let rendered: string;
     let buildFailed = false;
 
     try {
-      rendered = renderPrompt(composition, dataWithPlaceholders);
+      rendered = renderPrompt(composition, dataWithPlaceholders, contextWithPlaceholders.data);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // A complete fixture must build, and the values an incomplete one has must be valid.
       // Otherwise the cause is a placeholder.
-      buildFailed = analysis.status === 'complete' || analysis.invalid.length > 0;
+      const analyses = contextAnalysis ? [analysis, contextAnalysis] : [analysis];
+      buildFailed =
+        analyses.every(({ status }) => status === 'complete') ||
+        analyses.some(({ invalid }) => invalid.length > 0);
       // Only the placeholders: fixture values can have circular references
       const placeholders = Object.fromEntries(
         analysis.missing.map((field) => [field, dataWithPlaceholders[field]]),
@@ -362,29 +395,15 @@ export async function generatePreviews(
 
     // Add metadata header if enabled
     if (metadata) {
-      const fieldsList: string[] = [];
-
-      // Add required fields
-      for (const field of analysis.requiredFields) {
-        const isProvided = analysis.provided.includes(field);
-        const symbol = isProvided ? '✓' : '✗';
-        const statusText = isProvided ? '' : ' → placeholder';
-        fieldsList.push(`  ${symbol} ${field} (required)${statusText}`);
-      }
-
-      // Add optional fields
-      for (const field of analysis.optionalFields) {
-        const isProvided = sourceData[field] !== undefined;
-        const symbol = isProvided ? '✓' : '○';
-        const statusText = isProvided ? '' : ' → not provided';
-        fieldsList.push(`  ${symbol} ${field} (optional)${statusText}`);
-      }
+      const fieldsList = listFields(analysis, sourceData);
+      const contextList = contextAnalysis ? listFields(contextAnalysis, target.context ?? {}) : [];
 
       const header = [
         '---',
         `Composition ID: ${composition.id}`,
         `Fixture: ${name} (${analysis.statusLabel})`,
         ...(fieldsList.length > 0 ? ['Schema Fields:', ...fieldsList] : []),
+        ...(contextList.length > 0 ? ['Context Fields:', ...contextList] : []),
         '---',
         '',
       ].join('\n');
@@ -411,6 +430,11 @@ export async function generatePreviews(
       logger.success(`Generated: ${filename}`);
       if (fixtureWarningMessage) {
         logger.warnDetail(fixtureWarningMessage);
+      }
+      if (contextWarningMessage) {
+        logger.warnDetail(contextWarningMessage);
+      }
+      if (fixtureWarningMessage || contextWarningMessage) {
         totalWarnings++;
       }
       if (analysis.unknown.length > 0) {

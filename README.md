@@ -129,6 +129,7 @@ escalation.render({ reasons: ['The customer asks for one', 'The order is lost'] 
 - ✅ Function templates for conditions, lists and nested data
 - ✅ A component that returns `''` is left out of the prompt, with its wrapper and message
 - ✅ Static components, without a schema
+- ✅ Values of the request, such as the language, typed and validated with `contextSchema`
 
 ### 2. Compositions
 

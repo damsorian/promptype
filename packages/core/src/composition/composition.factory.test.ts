@@ -1064,4 +1064,117 @@ describe('createPromptComposition', () => {
       ).toThrow('has role groups and messageRoles');
     });
   });
+
+  describe('context schema', () => {
+    const language = z.enum(['English', 'Spanish']);
+    const languageComponent = createPromptComponent({
+      key: 'language',
+      contextSchema: z.strictObject({ language }),
+      template: ({ context }) => `Answer in ${context.language}. ${Object.keys(context).join()}`,
+    });
+    const dump = createPromptComponent({
+      key: 'dump',
+      template: ({ context }) => JSON.stringify(context),
+    });
+
+    it('should give a component only the context fields that it declares', () => {
+      const composition = createPromptComposition({
+        id: 'typed-context',
+        components: [languageComponent, dump],
+      });
+
+      expect(
+        composition.build({}, { context: { language: 'Spanish', plan: 'free' } }).asString(),
+      ).toBe('Answer in Spanish. language\n{"language":"Spanish","plan":"free"}');
+      expect(Object.keys(composition.contextSchema?.shape ?? {})).toEqual(['language']);
+    });
+
+    it('should throw when a context field is missing or invalid', () => {
+      const composition = createPromptComposition({ id: 'ctx', components: [languageComponent] });
+
+      // @ts-expect-error the context is required
+      expect(() => composition.build({})).toThrow(
+        /Validation failed for Context of composition "ctx"[^]*Path: language/,
+      );
+      expect(() =>
+        // @ts-expect-error French is not an option
+        composition.build({}, { context: { language: 'French' } }),
+      ).toThrow('Path: language');
+    });
+
+    it('should apply defaults and transforms once', () => {
+      const composition = createPromptComposition({
+        id: 'defaults',
+        components: [
+          createPromptComponent({
+            key: 'tone',
+            contextSchema: z.object({
+              tone: z
+                .string()
+                .default('neutral')
+                .transform((tone) => `${tone}!`),
+            }),
+            template: ({ context }) => context.tone,
+          }),
+        ],
+      });
+
+      expect(composition.build().asString()).toBe('neutral!');
+    });
+
+    it('should share a context field only through the same schema', () => {
+      const withField = (key: string, schema: z.ZodType) =>
+        createPromptComponent({
+          key,
+          contextSchema: z.object({ language: schema }),
+          template: ({ context }) => String(context.language),
+        });
+
+      expect(
+        createPromptComposition({
+          id: 'shared',
+          components: [withField('a', language), withField('b', language)],
+        })
+          .build({}, { context: { language: 'English' } })
+          .asString(),
+      ).toBe('English\nEnglish');
+      expect(() =>
+        createPromptComposition({
+          id: 'conflict',
+          components: [withField('a', language), withField('b', z.string())],
+        }),
+      ).toThrow('Context field "language" has different schemas in components "a" and "b"');
+    });
+
+    it('should have no contextSchema when no component declares one', () => {
+      expect(
+        createPromptComposition({ id: 'none', components: [dump] }).contextSchema,
+      ).toBeUndefined();
+    });
+  });
+
+  it('should build without data when no field is required', () => {
+    const composition = createPromptComposition({
+      id: 'static',
+      components: [createPromptComponent({ key: 'notice', template: 'Be brief.' })],
+    });
+
+    expect(composition.build().asString()).toBe('Be brief.');
+  });
+
+  it('should list the missing fields when build() gets no data', () => {
+    const composition = createPromptComposition({ id: 'needs-data', components: [userComponent] });
+
+    // @ts-expect-error role is required
+    expect(() => composition.build()).toThrow('Path: role');
+  });
+
+  it('should reject an unknown option of build()', () => {
+    const composition = createPromptComposition({ id: 'options', components: [userComponent] });
+    const options = { contxt: { plan: 'free' } };
+
+    expect(() => composition.build({ role: 'doctor' }, options as object)).toThrow(
+      'Unknown option "contxt" in build() of composition "options"',
+    );
+  });
 });

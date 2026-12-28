@@ -27,7 +27,7 @@ describe('createPromptComponent', () => {
 
       expect(() => createPromptComponent(legacyConfig)).toThrow(
         '[Promptype] Unknown option "validation" in component "rules".\n' +
-          '> Valid options: key, schema, template, optimizer, description.',
+          '> Valid options: key, schema, contextSchema, template, optimizer, description.',
       );
     });
 
@@ -1078,5 +1078,25 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
     createPromptComponent({ key: 'replacer', optimizer: { toon: { replacer } }, template: 'x' });
 
     expect(replacer).not.toHaveBeenCalled();
+  });
+
+  it('should render without data when no field is required', () => {
+    expect(createPromptComponent({ key: 'notice', template: 'Be brief.' }).render().content).toBe(
+      'Be brief.',
+    );
+  });
+
+  it('should validate the context with contextSchema', () => {
+    const component = createPromptComponent({
+      key: 'language',
+      contextSchema: z.object({ language: z.string() }),
+      template: ({ context }) => `Answer in ${context.language}.`,
+    });
+
+    expect(component.render({}, { language: 'Spanish' }).content).toBe('Answer in Spanish.');
+    // @ts-expect-error the context is required
+    expect(() => component.render()).toThrow(
+      'Validation failed for Context of Component "language"',
+    );
   });
 });

@@ -67,6 +67,18 @@ Greet Alice, who has the {{plan}} plan.
 
 Missing fields get a placeholder: `{{field}}` for text, or a sample value for other types. A composition without fixtures gets one preview with only placeholders, `<id>_placeholder.txt`.
 
+When a component declares a `contextSchema`, add an example `context` to the entry. Every fixture uses it:
+
+```ts
+{
+  composition: greeting,
+  fixtures: { free: { name: 'Alice', plan: 'free' } },
+  context: { language: 'Spanish' },
+}
+```
+
+Its fields appear in the header under `Context Fields`, and the missing ones get a placeholder too.
+
 A prompt with roles shows each message under its role:
 
 ```text

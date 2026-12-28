@@ -4,6 +4,7 @@ import {
   PromptComponent,
   PromptComponentConfig,
   ComponentRenderResult,
+  TemplateContextParams,
 } from './component.types.js';
 import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
 import { serializeToJson } from './component.serializer.js';
@@ -21,6 +22,7 @@ import {
 const COMPONENT_OPTIONS = {
   key: true,
   schema: true,
+  contextSchema: true,
   template: true,
   optimizer: true,
   description: true,
@@ -227,6 +229,23 @@ function _convertToText<T>(componentKey: string, convert: () => T): T {
 }
 
 /**
+ * Parses a value with a schema of the component.
+ * @throws {Error} With every invalid field, and the Zod error as its cause
+ * @internal
+ */
+function _parse<TShape extends ZodRawShape>(
+  schema: ZodObject<TShape>,
+  value: unknown,
+  label: string,
+): z.infer<ZodObject<TShape>> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new Error(formatValidationError(result.error, label), { cause: result.error });
+  }
+  return result.data;
+}
+
+/**
  * Factory function to create a type-safe, reusable prompt component.
  *
  * Components are the atomic building blocks of Promptype. They encapsulate:
@@ -264,19 +283,17 @@ function _convertToText<T>(componentKey: string, convert: () => T): T {
  * });
  *
  * @example
- * // With context propagation
- * const greetComp = createPromptComponent({
- *   key: 'greeting',
- *   schema: z.object({ name: z.string() }),
- *   template: ({ input, context }) => {
- *     const locale = context?.locale ?? 'en';
- *     return locale === 'es' ? `Hola ${input.name}` : `Hello ${input.name}`;
- *   }
+ * // With a typed context
+ * const languageComp = createPromptComponent({
+ *   key: 'language',
+ *   contextSchema: z.object({ language: z.enum(['English', 'Spanish']) }),
+ *   template: ({ context }) => `Answer in ${context.language}.`
  * });
  */
-export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
-  config: PromptComponentConfig<TSchema>,
-): PromptComponent<TSchema> {
+export function createPromptComponent<
+  TSchema extends ZodRawShape = EmptyShape,
+  TContext extends ZodRawShape = ZodRawShape,
+>(config: PromptComponentConfig<TSchema, TContext>): PromptComponent<TSchema, TContext> {
   // Validate component key format
   validateComponentKey(config.key);
   assertKnownOptions(config, COMPONENT_OPTIONS, `component "${config.key}"`);
@@ -286,12 +303,16 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
   const {
     key,
     schema = z.object({}) as ZodObject<TSchema>,
+    contextSchema,
     template,
     optimizer,
     description,
   } = config;
 
   _validateFieldNames(key, schema);
+  if (contextSchema) {
+    _validateFieldNames(key, contextSchema);
+  }
 
   if (typeof template === 'string') {
     _validatePlaceholders(key, template, schema);
@@ -309,27 +330,21 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
     // --- Properties ---
     key,
     schema,
+    contextSchema,
     template,
     optimizer,
     description,
 
     // --- Methods ---
-    render(
-      data: z.input<ZodObject<TSchema>>,
-      context?: Record<string, unknown>,
-    ): ComponentRenderResult {
+    render(data: unknown = {}, context?: Record<string, unknown>): ComponentRenderResult {
       // First, ensure data is valid by parsing. This will throw on failure with enhanced error.
-      const parseResult = schema.safeParse(data);
-      if (!parseResult.success) {
-        const componentInfo = description
-          ? `Component "${key}" (${description})`
-          : `Component "${key}"`;
-        throw new Error(formatValidationError(parseResult.error, componentInfo), {
-          cause: parseResult.error,
-        });
-      }
-
-      const input = parseResult.data;
+      const label = description ? `Component "${key}" (${description})` : `Component "${key}"`;
+      const input = _parse(schema, data, label);
+      const contextParams = {
+        context: contextSchema
+          ? _parse(contextSchema, context ?? {}, `Context of ${label}`)
+          : context,
+      } as TemplateContextParams<TContext>; // The type depends on whether contextSchema is set
 
       // Apply TOON optimization if configured and capture metadata
       const { optimized, metadata } = _convertToText(key, () =>
@@ -338,7 +353,7 @@ export function createPromptComponent<TSchema extends ZodRawShape = EmptyShape>(
 
       const content =
         typeof template === 'function'
-          ? template({ input, optimized, context })
+          ? template({ input, optimized, ...contextParams })
           : _convertToText(key, () => _renderSimpleTemplate(template, input, optimized));
       if (typeof (content as unknown) !== 'string') {
         throw new Error(

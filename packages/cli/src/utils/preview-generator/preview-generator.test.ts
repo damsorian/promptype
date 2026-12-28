@@ -745,4 +745,64 @@ describe('generatePreviews', () => {
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });
   });
+
+  describe('context', () => {
+    const language = createPromptComponent({
+      key: 'language',
+      contextSchema: z.object({ language: z.string(), tone: z.string().optional() }),
+      template: ({ context }) => `Answer in ${context.language}.`,
+    });
+    const composition = createPromptComposition({ id: 'a', components: [language] });
+
+    it('should build every fixture with the context of the entry', async () => {
+      const stats = await generatePreviews(
+        registryOf({ composition, context: { language: 'Spanish' } }),
+        { outdir },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 0, totalFailed: 0 });
+      expect(await read('a_placeholder.txt')).toBe(
+        '---\nComposition ID: a\nFixture: placeholder (complete - no required fields)\n' +
+          'Context Fields:\n  ✓ language (required)\n  ○ tone (optional) → not provided\n---\n' +
+          'Answer in Spanish.\n',
+      );
+    });
+
+    it('should use placeholders and warn when the context has missing fields', async () => {
+      const stats = await generatePreviews(registryOf(composition), { outdir, metadata: false });
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 1, totalFailed: 0 });
+      expect(await read('a_placeholder.txt')).toBe('Answer in {{language}}.\n');
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith(
+        'missing context: language (add it to the registry entry)',
+      );
+    });
+
+    it('should fail when a context value is invalid', async () => {
+      const stats = await generatePreviews(registryOf({ composition, context: { language: 5 } }), {
+        outdir,
+      });
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should give the context to a component without contextSchema', async () => {
+      const untyped = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'plan',
+            template: ({ context }) => `Plan: ${String(context?.['plan'])}`,
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf({ composition: untyped, context: { plan: 'pro' } }), {
+        outdir,
+        metadata: false,
+      });
+
+      expect(await read('a_placeholder.txt')).toBe('Plan: pro\n');
+    });
+  });
 });

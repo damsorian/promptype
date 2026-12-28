@@ -14,6 +14,7 @@ const REGISTRY_OPTIONS = {
 const COMPOSITION_ENTRY_OPTIONS = {
   composition: true,
   fixtures: true,
+  context: true,
 } as const satisfies Record<keyof CompositionEntry, true>;
 
 /**
@@ -256,6 +257,16 @@ export class Promptype {
       ) {
         throw new Error(
           `[Promptype] Fixtures of registry entry "${input.composition.id}" must be an object with fixture names as keys.`,
+        );
+      }
+
+      const context: unknown = input.context;
+      if (
+        context !== undefined &&
+        (typeof context !== 'object' || context === null || Array.isArray(context))
+      ) {
+        throw new Error(
+          `[Promptype] Context of registry entry "${input.composition.id}" must be an object.`,
         );
       }
       return input;

@@ -92,7 +92,9 @@ describe('composition build input types', () => {
     const components: ComposableComponent[] = [roleComponent, taskComponent];
     const composition = createPromptComposition({ id: 'loose', components });
 
-    expectTypeOf(composition.build).parameter(0).toEqualTypeOf<Record<string, unknown>>();
+    expectTypeOf(composition.build)
+      .parameter(0)
+      .toEqualTypeOf<Record<string, unknown> | undefined>();
   });
 
   it('should fit typed compositions into a list of PromptComposition', () => {
@@ -162,12 +164,97 @@ describe('composition build input types', () => {
         components: [{ role: 'user', components }, taskComponent],
       });
 
-      expectTypeOf(loose.build).parameter(0).toEqualTypeOf<Record<string, unknown>>();
+      expectTypeOf(loose.build).parameter(0).toEqualTypeOf<Record<string, unknown> | undefined>();
     });
 
     it('should fit into a list of PromptComposition and a UniversalPromptInstance', () => {
       expectTypeOf(composition).toExtend<PromptComposition>();
       expectTypeOf<ReturnType<typeof composition.build>>().toExtend<UniversalPromptInstance>();
+    });
+  });
+
+  describe('optional input', () => {
+    const noteComponent = createPromptComponent({
+      key: 'note',
+      schema: z.object({ note: z.string().optional() }),
+      template: ({ input }) => input.note ?? '',
+    });
+
+    it('should make the input optional when no field is required', () => {
+      expectTypeOf(staticComponent.render).toBeCallableWith();
+      expectTypeOf(noteComponent.render).toBeCallableWith();
+      const composition = createPromptComposition({
+        id: 'optional',
+        components: [staticComponent, { role: 'user', components: [noteComponent] }],
+      });
+      expectTypeOf(composition.build).toBeCallableWith();
+      expectTypeOf(composition.build).toBeCallableWith({ note: 'x' });
+    });
+
+    it('should fit any component into a list, and any composition into a wider type', () => {
+      expectTypeOf(staticComponent).toExtend<ComposableComponent>();
+      expectTypeOf(roleComponent).toExtend<ComposableComponent>();
+      const plain = createPromptComposition({ id: 'plain', components: [staticComponent] });
+      expectTypeOf(plain).toExtend<PromptComposition<Record<string, unknown>>>();
+    });
+
+    it('should keep the input required when a field is required', () => {
+      const required = createPromptComposition({ id: 'required', components: [roleComponent] });
+
+      // @ts-expect-error role is required
+      expectTypeOf(roleComponent.render).toBeCallableWith();
+      // @ts-expect-error role is required
+      expectTypeOf(required.build).toBeCallableWith();
+    });
+  });
+
+  describe('context', () => {
+    const language = z.enum(['English', 'Spanish']);
+    const languageComponent = createPromptComponent({
+      key: 'language',
+      contextSchema: z.object({ language, tone: z.string().default('neutral') }),
+      template: ({ context }) => {
+        expectTypeOf(context).toEqualTypeOf<{ language: 'English' | 'Spanish'; tone: string }>();
+        return context.language;
+      },
+    });
+    const composition = createPromptComposition({
+      id: 'context',
+      components: [
+        { role: 'system', components: [languageComponent] },
+        { role: 'user', components: [taskComponent] },
+      ],
+    });
+
+    it('should require and check the fields of contextSchema', () => {
+      expectTypeOf(languageComponent.render).toBeCallableWith({}, { language: 'Spanish' });
+      // @ts-expect-error the context is required
+      expectTypeOf(languageComponent.render).toBeCallableWith({});
+
+      const { build } = composition;
+      expectTypeOf(build).toBeCallableWith({ task: 'x' }, { context: { language: 'Spanish' } });
+      // @ts-expect-error the context is required
+      expectTypeOf(build).toBeCallableWith({ task: 'x' });
+      // @ts-expect-error language is required
+      expectTypeOf(build).toBeCallableWith({ task: 'x' }, { context: {} });
+      // @ts-expect-error French is not an option
+      expectTypeOf(build).toBeCallableWith({ task: 'x' }, { context: { language: 'French' } });
+    });
+
+    it('should allow other context fields, for other compositions', () => {
+      expectTypeOf(composition.build).toBeCallableWith(
+        { task: 'x' },
+        { context: { language: 'Spanish', plan: 'free' } },
+      );
+    });
+
+    it('should accept any context without a contextSchema', () => {
+      const plain = createPromptComposition({ id: 'plain', components: [staticComponent] });
+      expectTypeOf(plain.build).toBeCallableWith({}, { context: { anything: 1 } });
+    });
+
+    it('should fit into a list of PromptComposition', () => {
+      expectTypeOf(composition).toExtend<PromptComposition>();
     });
   });
 });

@@ -39,7 +39,7 @@ describe('Promptype', () => {
 
       expect(() => new Promptype({ compositions: [legacyEntry] })).toThrow(
         '[Promptype] Unknown option "cost" in registry entry "comp-1".\n' +
-          '> Valid options: composition, fixtures.',
+          '> Valid options: composition, fixtures, context.',
       );
     });
   });
@@ -188,5 +188,23 @@ describe('Promptype', () => {
         expect(registry.getComposition(id)).toBeUndefined();
       },
     );
+  });
+
+  it('should keep the example context of an entry, and reject one that is not an object', () => {
+    const composition = createPromptComposition({
+      id: 'with-context',
+      components: [createPromptComponent({ key: 'notice', template: 'Be brief.' })],
+    });
+    const context = { language: 'Spanish' };
+
+    expect(
+      new Promptype({ compositions: [{ composition, context }] }).getComposition('with-context'),
+    ).toEqual({ composition, context });
+    expect(
+      () =>
+        new Promptype({
+          compositions: [{ composition, context: ['x'] as unknown as Record<string, unknown> }],
+        }),
+    ).toThrow('Context of registry entry "with-context" must be an object');
   });
 });

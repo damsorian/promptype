@@ -35,7 +35,7 @@ prompt.asString();
 // </task>
 ```
 
-Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
+Leave out the input when no field is required: `build()`. Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
 
 Pass `components` as an inline array. A variable such as `const list = [role, task]` loses the input types.
 
@@ -181,4 +181,31 @@ createPromptComposition({
 });
 ```
 
-Templates do not receive the fields it adds. Use `context` for that: `build(data, { context: { plan: 'free' } })`.
+Templates do not receive the fields it adds. Use the context for that.
+
+---
+
+## 🌐 Context
+
+Pass the values of the request, such as the language of the user, in `context`. The composition joins the `contextSchema` of its components, as it does with the input:
+
+```ts
+const answerLanguage = createPromptComponent({
+  key: 'language',
+  contextSchema: z.object({ language: z.enum(['English', 'Spanish']) }),
+  template: ({ context }) => `Answer in ${context.language}.`,
+});
+
+const localizedAssistant = createPromptComposition({
+  id: 'localized-assistant',
+  components: [role, answerLanguage],
+});
+
+localizedAssistant.build({ role: 'data analyst' }, { context: { language: 'Spanish' } }).asString();
+// You are a data analyst.
+// Answer in Spanish.
+```
+
+- `build()` requires `context` when a declared field is required. A missing or invalid value does not compile, and it throws at runtime.
+- Extra fields are allowed, so every prompt of a request can take the same object.
+- Two components can declare the same field if they share the schema constant.

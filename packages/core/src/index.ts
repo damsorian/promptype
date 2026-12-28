@@ -20,6 +20,7 @@ export type {
   EmptyShape,
   PromptComponent,
   PromptComponentConfig,
+  RenderArgs,
   TemplateFunction,
   TemplateFunctionParams,
 } from './component/index.js';
@@ -28,8 +29,10 @@ export type {
 export { createPromptComposition } from './composition/index.js';
 export type {
   AsStringArgs,
+  BuildArgs,
   ComposableComponent,
   CompositionItem,
+  InferredContext,
   InferredSchema,
   InferredShape,
   MessageRole,

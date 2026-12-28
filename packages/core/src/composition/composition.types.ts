@@ -1,5 +1,5 @@
-import { ZodObject, ZodRawShape } from 'zod';
-import { EmptyShape, PromptComponent } from '../component/component.types.js';
+import { z, ZodObject, ZodRawShape } from 'zod';
+import { EmptyShape, IsOptionalInput, PromptComponent } from '../component/component.types.js';
 import { UniversalPromptInstance, BuildOptions, MessageRole } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
 
@@ -35,7 +35,7 @@ export type WrapperStyle =
  */
 export type ComposableComponent = Pick<
   PromptComponent,
-  'key' | 'schema' | 'render' | 'optimizer' | 'description'
+  'key' | 'schema' | 'contextSchema' | 'render' | 'optimizer' | 'description'
 >;
 
 /**
@@ -127,6 +127,51 @@ export type InferredShape<TComponents extends readonly CompositionItem[]> =
 export type InferredSchema<TComponents extends readonly CompositionItem[]> = ZodObject<
   InferredShape<TComponents>
 >;
+
+/**
+ * Merges the context shapes of `TComponents`, without those that declare no `contextSchema`.
+ * @internal
+ */
+type MergeContextShapes<
+  TComponents extends readonly ComposableComponent[],
+  TShape extends ZodRawShape = EmptyShape,
+> = TComponents extends readonly [
+  infer THead extends ComposableComponent,
+  ...infer TRest extends readonly ComposableComponent[],
+]
+  ? MergeContextShapes<TRest, MergeContextShape<TShape, NonNullable<THead['contextSchema']>>>
+  : TShape;
+
+/** @internal */
+type MergeContextShape<
+  TShape extends ZodRawShape,
+  TSchema extends ZodObject<ZodRawShape>,
+> = string extends keyof TSchema['shape']
+  ? TShape
+  : Omit<TShape, keyof TSchema['shape']> & TSchema['shape'];
+
+/**
+ * The context of a composition: the fields that its components declare in `contextSchema`.
+ * Other fields are allowed, so one context object can serve several compositions.
+ */
+export type InferredContext<TComponents extends readonly CompositionItem[]> =
+  number extends FlatComponents<TComponents>['length']
+    ? Record<string, unknown>
+    : MergeContextShapes<FlatComponents<TComponents>> extends infer TShape extends ZodRawShape
+      ? keyof TShape extends never
+        ? Record<string, unknown>
+        : z.input<ZodObject<{ [TKey in keyof TShape]: TShape[TKey] }>> & Record<string, unknown>
+      : never;
+
+/**
+ * The arguments of `build()`. The data is optional when it has no required field, and the
+ * options are required when the context has one.
+ */
+export type BuildArgs<TInput, TContext> = EmptyShape extends TContext
+  ? IsOptionalInput<TInput> extends true
+    ? [data?: TInput, options?: BuildOptions<TContext>]
+    : [data: TInput, options?: BuildOptions<TContext>]
+  : [data: TInput, options: BuildOptions<TContext> & { context: TContext }];
 
 /**
  * @interface PromptCompositionConfig
@@ -249,6 +294,7 @@ export interface PromptCompositionConfig<
 export interface PromptComposition<
   TInput = unknown,
   TAsStringArgs extends [role?: MessageRole] = [role?: MessageRole],
+  TContext = Record<string, unknown>,
 > extends Readonly<Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>> {
   /**
    * The components of this composition, in order, without their role groups.
@@ -269,6 +315,12 @@ export interface PromptComposition<
   readonly schema: ZodObject<ZodRawShape>;
 
   /**
+   * The context fields that the components declare in `contextSchema`.
+   * `undefined` when no component declares one.
+   */
+  readonly contextSchema?: ZodObject<ZodRawShape>;
+
+  /**
    * Builds the final prompt instance with rendered content.
    *
    * **This is the main method for production use.**
@@ -278,9 +330,10 @@ export interface PromptComposition<
    *
    * @param data - Input data matching the composition's schema. Typed from the
    *   component schemas (and `augmentSchema`), so TypeScript checks it at compile time.
-   * @param options - Optional build options
+   *   Optional when it has no required field.
+   * @param options - Build options. Required when a `contextSchema` has a required field
    * @returns A UniversalPromptInstance with string and message representations
-   * @throws Error with formatted validation message if data is invalid
+   * @throws Error with formatted validation message if the data or the context is invalid
    *
    * @example
    * const composition = createPromptComposition({
@@ -294,5 +347,5 @@ export interface PromptComposition<
    *
    * console.log(prompt.asString());
    */
-  build(data: TInput, options?: BuildOptions): UniversalPromptInstance<TAsStringArgs>;
+  build(...args: BuildArgs<TInput, TContext>): UniversalPromptInstance<TAsStringArgs>;
 }
