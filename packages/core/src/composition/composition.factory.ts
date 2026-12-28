@@ -3,6 +3,7 @@ import {
   AsStringArgs,
   ComposableComponent,
   CompositionItem,
+  InferredContext,
   InferredSchema,
   MessageRole,
   PromptComposition,
@@ -32,6 +33,11 @@ const COMPOSITION_OPTIONS = {
   description: true,
   componentWrapper: true,
 } as const satisfies Record<keyof PromptCompositionConfig, true>;
+
+/** Options of `build()`. */
+const BUILD_OPTIONS = {
+  context: true,
+} as const satisfies Record<keyof BuildOptions, true>;
 
 /** Options of each `{ role, components }` group. */
 const ROLE_GROUP_OPTIONS = {
@@ -140,13 +146,15 @@ function _validateItems(compositionId: string, items: unknown, path = 'component
       typeof item === 'object' &&
       item !== null &&
       'render' in item &&
-      typeof item.render === 'function';
+      typeof item.render === 'function' &&
+      'contextSchema' in item &&
+      item.contextSchema !== undefined;
     if (!isComponent) {
       throw new Error(
         `[Promptype] ${itemPath} of composition "${compositionId}" is not a component.\n` +
           (item === undefined
             ? `> It is undefined. Check its import: a circular import can leave it without a value.`
-            : `> Use a component made by createPromptComponent(), or a { role, components } group.`),
+            : `> Use a component made by createPromptComponent() of this version of promptype, or a { role, components } group.`),
       );
     }
   }
@@ -273,30 +281,32 @@ function _validatePattern(
  * for one field could reject every input. A field can repeat only with the same schema.
  *
  * @param compositionId - The ID of the composition, for error messages
- * @param components - Array of components with schemas to merge
- * @returns Combined Zod schema object containing all component schema fields
+ * @param sources - Key and schema of each component
+ * @param fieldLabel - What the fields are, for error messages
+ * @returns Combined Zod schema object containing all the fields
  * @throws {Error} When two components define a field with different schemas
  * @internal
  */
-function _inferSchema(
+function _mergeSchemas(
   compositionId: string,
-  components: readonly ComposableComponent[],
+  sources: readonly { key: string; schema: ZodObject<ZodRawShape> }[],
+  fieldLabel = 'Field',
 ): ZodObject<ZodRawShape> {
   const shape: Record<string, ZodRawShape[string]> = {};
   const fieldOwners = new Map<string, string>(); // field -> component.key
 
-  for (const component of components) {
-    for (const [field, fieldSchema] of Object.entries(component.schema.shape)) {
+  for (const { key, schema } of sources) {
+    for (const [field, fieldSchema] of Object.entries(schema.shape)) {
       const owner = fieldOwners.get(field);
       if (owner !== undefined && shape[field] !== fieldSchema) {
         throw new Error(
-          `[Promptype] Field "${field}" has different schemas in components "${owner}" and "${component.key}" of composition "${compositionId}".\n` +
+          `[Promptype] ${fieldLabel} "${field}" has different schemas in components "${owner}" and "${key}" of composition "${compositionId}".\n` +
             `> To share the field, declare its schema once and use that constant in both components.\n` +
             `> Otherwise, rename one of the fields.`,
         );
       }
 
-      fieldOwners.set(field, owner ?? component.key);
+      fieldOwners.set(field, owner ?? key);
       shape[field] = fieldSchema;
     }
   }
@@ -338,16 +348,16 @@ function _validateAugmentedSchema(
 }
 
 /**
- * Picks the fields of one component from the composition input, so a strict schema does
+ * Picks the fields of one component from the composition input or context, so a strict schema does
  * not reject the fields of other components and a loose one does not receive them.
  * @internal
  */
 function _pickFields(
   input: Readonly<Record<string, unknown>>,
-  component: ComposableComponent,
+  schema: ZodObject<ZodRawShape>,
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.keys(component.schema.shape)
+    Object.keys(schema.shape)
       .filter((field) => field in input) // Like Zod, which also reads inherited getters
       .map((field) => [field, input[field]]),
   );
@@ -390,7 +400,7 @@ export function createPromptComposition<
   TSchema extends ZodObject<ZodRawShape> = InferredSchema<TComponents>,
 >(
   config: PromptCompositionConfig<TComponents, TSchema>,
-): PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>> {
+): PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>, InferredContext<TComponents>> {
   // --- Initial Validation and Schema Inference ---
   const {
     id,
@@ -431,17 +441,22 @@ export function createPromptComposition<
     _validatePattern(id, components, pattern);
   }
 
-  const inferredSchema = _inferSchema(id, components);
-  // _inferSchema builds at runtime the schema that InferredSchema<TComponents> describes
+  const inferredSchema = _mergeSchemas(id, components);
+  // _mergeSchemas builds at runtime the schema that InferredSchema<TComponents> describes
   const finalSchema: ZodObject<ZodRawShape> = augmentSchema
     ? augmentSchema(inferredSchema)
     : inferredSchema;
   _validateAugmentedSchema(id, inferredSchema, finalSchema);
+  const contextSchema = _mergeSchemas(
+    id,
+    components.map((component) => ({ key: component.key, schema: component.contextSchema })),
+    'Context field',
+  );
 
   // Private helper function for rendering components, grouped by message
   const renderGroups = (
     data: unknown,
-    context?: Record<string, unknown>,
+    context: Readonly<Record<string, unknown>>,
   ): {
     validatedData: Record<string, unknown>;
     groups: ChatMessage[];
@@ -458,10 +473,21 @@ export function createPromptComposition<
     // so transforms are not applied on top of the result of the composition schema
     const input = data as Readonly<Record<string, unknown>>; // finalSchema accepts only objects
 
+    const contextValidation = contextSchema.safeParse(context);
+    if (!contextValidation.success) {
+      throw new Error(
+        formatValidationError(contextValidation.error, `Context of composition "${id}"`),
+        { cause: contextValidation.error },
+      );
+    }
+
     const componentsMetadata: ComponentMetadata[] = [];
     const groups = messageGroups.map(({ role, components: groupComponents }) => {
       const texts = groupComponents.map((component) => {
-        const { content, metadata } = component.render(_pickFields(input, component), context);
+        const { content, metadata } = component.render(
+          _pickFields(input, component.schema),
+          _pickFields(context, component.contextSchema),
+        );
         componentsMetadata.push({
           key: component.key,
           ...(metadata.optimization && { optimization: metadata.optimization }),
@@ -475,7 +501,11 @@ export function createPromptComposition<
   };
 
   // --- Returned Object Implementation ---
-  const composition: PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>> = {
+  const composition: PromptComposition<
+    z.input<TSchema>,
+    AsStringArgs<TComponents>,
+    InferredContext<TComponents>
+  > = {
     id,
     components: items,
     pattern,
@@ -483,12 +513,19 @@ export function createPromptComposition<
     componentWrapper,
 
     schema: finalSchema,
+    contextSchema,
 
     build(
-      data: unknown,
+      data: unknown = {},
       options?: BuildOptions,
     ): UniversalPromptInstance<AsStringArgs<TComponents>> {
-      const { validatedData, groups, componentsMetadata } = renderGroups(data, options?.context);
+      if (options) {
+        assertKnownOptions(options, BUILD_OPTIONS, `build() of composition "${id}"`);
+      }
+      const { validatedData, groups, componentsMetadata } = renderGroups(
+        data,
+        options?.context ?? {},
+      );
 
       return {
         asString: (role?: MessageRole) => {

@@ -32,7 +32,8 @@ export interface ChatMessage {
 /**
  * Build options for prompt composition rendering.
  *
- * @property context - Optional runtime context propagated to all components
+ * @property context - Runtime context for all components. Each component gets the
+ *   fields that its `contextSchema` declares, validated.
  *
  * @example
  * ```typescript
@@ -41,8 +42,8 @@ export interface ChatMessage {
  * });
  * ```
  */
-export interface BuildOptions {
-  context?: Record<string, unknown>;
+export interface BuildOptions<TContext = Record<string, unknown>> {
+  context?: TContext;
 }
 
 /**

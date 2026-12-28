@@ -65,6 +65,14 @@ export interface CompositionEntry {
    * }
    */
   fixtures?: Record<string, Record<string, unknown>>;
+
+  /**
+   * Optional example `context` that the CLI passes to `build()` with every fixture.
+   *
+   * @example
+   * context: { language: 'Spanish' }
+   */
+  context?: Record<string, unknown>;
 }
 
 /**

@@ -35,6 +35,7 @@ const registry = new Promptype({
 
 - ✅ Pass a composition, or an object with the composition and its fixtures
 - ✅ Fixtures are example inputs for the CLI; they do not change `build()`
+- ✅ `context`, next to `fixtures`, is the example context of a composition
 - ✅ Each composition needs a unique `id`: a duplicate throws
 
 ---

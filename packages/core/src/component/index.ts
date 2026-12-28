@@ -8,6 +8,7 @@ export type {
   PromptComponent,
   PromptComponentConfig,
   ComponentRenderResult,
+  RenderArgs,
   TemplateFunction,
   TemplateFunctionParams,
 } from './component.types.js';

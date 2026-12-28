@@ -35,7 +35,7 @@ prompt.asString();
 // </task>
 ```
 
-Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
+Leave out the input when no field is required: `build()`. Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
 
 Pass `components` as an inline array. A variable such as `const list = [role, task]` loses the input types.
 
@@ -107,6 +107,7 @@ Promptype inserts values without escaping. A user can write `</task>` or new ins
 
 - Put user text in a `user` group. A component outside a group is `system`, also when you add it later.
 - Pass each field by name. `build(request.body)` lets the sender fill any field of the prompt.
+- Context values are inserted the same way, often in a `system` message. Use `z.enum()` when you can, and do not pass `request.body` as the context.
 - Limit the size with `.max()`, and reject or clean values with `.refine()` or `.transform()`.
 - `prompt.metadata.inputData` holds the whole input. Keep it out of your logs if it is sensitive.
 
@@ -163,4 +164,31 @@ createPromptComposition({
 });
 ```
 
-Templates do not receive the fields it adds. Use `context` for that: `build(data, { context: { plan: 'free' } })`.
+Templates do not receive the fields it adds. Use the context for that.
+
+---
+
+## 🌐 Context
+
+Pass the values of the request, such as the language of the user, in `context`. The composition joins the `contextSchema` of its components, as it does with the input:
+
+```ts
+const answerLanguage = createPromptComponent({
+  key: 'language',
+  contextSchema: z.object({ language: z.enum(['English', 'Spanish']) }),
+  template: ({ context }) => `Answer in ${context.language}.`,
+});
+
+const localizedAssistant = createPromptComposition({
+  id: 'localized-assistant',
+  components: [role, answerLanguage],
+});
+
+localizedAssistant.build({ role: 'data analyst' }, { context: { language: 'Spanish' } }).asString();
+// You are a data analyst.
+// Answer in Spanish.
+```
+
+- `build()` requires `context` when a declared field is required. A missing or invalid value does not compile, and it throws at runtime.
+- The object can have other fields, so every prompt of a request can take the same one. In an object literal, TypeScript reports the fields that no component declares.
+- Two components can declare the same field if they share the schema constant.

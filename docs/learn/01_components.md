@@ -17,15 +17,16 @@ task.render({ task: 'Summarize the report' }).content;
 // Tone: neutral
 ```
 
-| Option        | What it does                                                             |
-| ------------- | ------------------------------------------------------------------------ |
-| `key`         | Required. Identifies the component in wrappers and patterns              |
-| `template`    | Required. A string with `{{field}}`, or a function that returns a string |
-| `schema`      | Zod object with the input. Without it, the component takes no input      |
-| `optimizer`   | Writes objects and arrays in a compact format                            |
-| `description` | Documents the purpose of the component                                   |
+| Option          | What it does                                                             |
+| --------------- | ------------------------------------------------------------------------ |
+| `key`           | Required. Identifies the component in wrappers and patterns              |
+| `template`      | Required. A string with `{{field}}`, or a function that returns a string |
+| `schema`        | Zod object with the input. Without it, the component takes no input      |
+| `contextSchema` | Zod object with the `context` fields that the template uses              |
+| `optimizer`     | Writes objects and arrays in a compact format                            |
+| `description`   | Documents the purpose of the component                                   |
 
-Use `render()` to test a component. In your application, join components with `createPromptComposition()` and call its `build()`.
+Use `render()` to test a component. It takes no argument when no field is required. In your application, join components with `createPromptComposition()` and call its `build()`.
 
 ---
 
@@ -66,11 +67,31 @@ customer.render({ user: { name: 'Alice' } }).content;
 // Customer: Alice
 ```
 
-| Parameter   | What it contains                                                                   |
-| ----------- | ---------------------------------------------------------------------------------- |
-| `input`     | The validated data                                                                 |
-| `context`   | The `context` option of `build()`. It is not validated: pass only values you trust |
-| `optimized` | The compact version of the fields, when `optimizer` is set                         |
+| Parameter   | What it contains                                                 |
+| ----------- | ---------------------------------------------------------------- |
+| `input`     | The validated data                                               |
+| `context`   | The `context` of `build()`: values that are not input, see below |
+| `optimized` | The compact version of the fields, when `optimizer` is set       |
+
+### Context
+
+Some values belong to the request and not to one prompt, such as the language of the user. Declare them in `contextSchema`, and the template gets them typed and validated:
+
+```ts
+const language = createPromptComponent({
+  key: 'language',
+  contextSchema: z.object({ language: z.enum(['English', 'Spanish']) }),
+  template: ({ context }) => `Answer in ${context.language}.`,
+});
+
+language.render({}, { language: 'Spanish' }).content;
+// Answer in Spanish.
+```
+
+- The context is the second argument of `render()`, and the `context` option of `build()`.
+- The template gets only the declared fields. String templates read the input, not the context.
+- Without `contextSchema`, a template has no `context`. Reading it does not compile, and it throws in JavaScript.
+- The schema checks the type, not the intent: a value is inserted without escaping. Prefer `z.enum()` to `z.string()`.
 
 Schemas and templates are synchronous. Load data first, then pass it as input.
 

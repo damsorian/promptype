@@ -749,4 +749,87 @@ describe('generatePreviews', () => {
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });
   });
+
+  describe('context', () => {
+    const language = createPromptComponent({
+      key: 'language',
+      contextSchema: z.object({ language: z.string(), tone: z.string().optional() }),
+      template: ({ context }) => `Answer in ${context.language}.`,
+    });
+    const composition = createPromptComposition({ id: 'a', components: [language] });
+
+    it('should build every fixture with the context of the entry', async () => {
+      const stats = await generatePreviews(
+        registryOf({ composition, context: { language: 'Spanish' } }),
+        { outdir },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 0, totalFailed: 0 });
+      expect(await read('a_placeholder.txt')).toBe(
+        '---\nComposition ID: a\nFixture: placeholder (complete - no required fields)\n' +
+          'Context Fields:\n  ✓ language (required)\n  ○ tone (optional) → not provided\n---\n' +
+          'Answer in Spanish.\n',
+      );
+    });
+
+    it('should use placeholders and warn when the context has missing fields', async () => {
+      const stats = await generatePreviews(registryOf(composition), { outdir, metadata: false });
+
+      expect(stats).toEqual({ totalBuilds: 1, totalWarnings: 1, totalFailed: 0 });
+      expect(await read('a_placeholder.txt')).toBe('Answer in {{language}}.\n');
+      expect(mockLogger.warnDetail).toHaveBeenCalledWith(
+        'missing context: language (add it to the registry entry)',
+      );
+    });
+
+    it('should fail when a rule rejects a complete fixture, also without the context', async () => {
+      const route = createPromptComposition({
+        id: 'a',
+        components: [
+          language,
+          createPromptComponent({
+            key: 'route',
+            schema: z.object({ from: z.string(), to: z.string() }),
+            template: '{{from}} {{to}}',
+          }),
+        ],
+        augmentSchema: (schema) => schema.refine(({ from, to }) => from !== to),
+      });
+
+      const stats = await generatePreviews(
+        registryOf({ composition: route, fixtures: { same: { from: 'x', to: 'x' } } }),
+        { outdir },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should name the context fields that no placeholder fits', async () => {
+      const code = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'code',
+            contextSchema: z.object({ code: z.string().regex(/^[A-Z]{3}-[0-9]{4}$/) }),
+            template: ({ context }) => context.code,
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf(code), { outdir });
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('(add to the context: code)'),
+      );
+      expect(await read('a_placeholder.txt')).toContain('- context.code: ');
+    });
+
+    it('should fail when a context value is invalid', async () => {
+      const stats = await generatePreviews(registryOf({ composition, context: { language: 5 } }), {
+        outdir,
+      });
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+  });
 });
