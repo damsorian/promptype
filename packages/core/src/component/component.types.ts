@@ -237,6 +237,7 @@ export interface PromptComponent<
    *
    * // ✅ Production (recommended)
    * const composition = createPromptComposition({
+   *   id: 'medical-diagnosis',
    *   components: [roleComp, taskComp, rulesComp]
    * });
    * const prompt = composition.build(data);

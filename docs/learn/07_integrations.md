@@ -73,7 +73,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const anthropic = new Anthropic();
 
 await anthropic.messages.create({
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',
   max_tokens: 16000,
   system: prompt.asString('system'),
   messages: [{ role: 'user', content: prompt.asString('user') }],
@@ -110,7 +110,7 @@ const instructions = createPromptComposition({
 const agent = new Agent({
   id: 'assistant',
   name: 'Assistant',
-  model: 'anthropic/claude-opus-5-5',
+  model: 'anthropic/claude-opus-5-6',
   instructions: ({ requestContext }) =>
     instructions.build({ role: requestContext.get('role') }).asString(),
 });

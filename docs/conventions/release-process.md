@@ -58,7 +58,7 @@ git push origin promptype@2.0.0 promptype-cli@2.0.0
 
 Push only the new tags, not `--tags`, so stray local tags stay private. Don't pass `--otp` to `npm run release`: `validate:ci` runs first and the code would expire before publishing.
 
-`npm run release` runs `validate:ci` before `changeset publish`. Always publish with it: `npm publish` and `changeset publish` alone skip every check, because `.npmrc` sets `ignore-scripts=true`. `changeset publish` publishes core before the CLI and creates one tag per published package (`promptype@2.0.0`). Releases up to 1.0.0 used `v1.0.0` tags; this format starts with the next release.
+`npm run release` runs `validate:ci` before `changeset publish`. Always publish with it: `npm publish` and `changeset publish` alone skip every check, because `.npmrc` sets `ignore-scripts=true`. `changeset publish` publishes core before the CLI and creates one tag per published package (`promptype@2.0.0`). Version 1.0.0 used the tag `v1.0.0`; every release since 2.0.0 uses this format.
 
 **3. GitHub release**
 

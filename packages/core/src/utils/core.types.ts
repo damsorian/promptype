@@ -11,7 +11,7 @@ export type MessageRole = 'system' | 'user' | 'assistant';
 
 /**
  * Standard message format for chat-based LLM APIs.
- * Compatible with OpenAI, Anthropic, Google, and most other providers.
+ * Some APIs take it as is. Others take the `system` text apart: use `asString('system')`.
  *
  * @property role - The role of the message sender
  * @property content - The text content of the message
@@ -104,7 +104,7 @@ export interface UniversalPromptInstance<
    * @returns Array of chat messages with role and content
    *
    * @remarks
-   * Standard format for chat models (OpenAI, Anthropic, Google, etc.).
+   * For APIs and frameworks that take `{ role, content }` messages.
    * Each role group is one message, and so are the components between groups (`system`).
    * A message without text is left out, so the array can be empty
    * and a message's position can change with the input.

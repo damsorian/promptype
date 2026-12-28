@@ -37,7 +37,7 @@ prompt.asString();
 
 Leave out the input when no field is required: `build()`. Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
 
-Pass `components` as an inline array. A variable such as `const list = [role, task]` loses the input types.
+Pass `components` as an inline array. A variable such as `const list = [role, task]` loses the input types. Each component needs its own `key`: a duplicate throws.
 
 ---
 
