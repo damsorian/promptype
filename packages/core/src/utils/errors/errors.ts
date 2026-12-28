@@ -1,4 +1,4 @@
-import { ZodError } from 'zod';
+import { ZodError, ZodObject, ZodRawShape, ZodType, z } from 'zod';
 
 type ZodIssue = ZodError['issues'][number];
 
@@ -109,6 +109,59 @@ export function formatValidationError(error: ZodError, contextLabel?: string): s
   }
 
   return `${header}\n${issues.join('\n')}`;
+}
+
+/** @internal */
+function _throwsWhenParsing(schema: ZodType, value: unknown): boolean {
+  try {
+    schema.safeParse(value);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Parses a value with an object schema, and names what was being validated in every error.
+ *
+ * `safeParse` still throws when a check or transform of the user throws or is async. Zod does not
+ * say which field it was, and reports some async transforms as an unrelated `TypeError`.
+ *
+ * @param schema - The object schema
+ * @param value - The value to parse
+ * @param contextLabel - What is being validated, e.g. `Component "role"`
+ * @returns The parsed data
+ * @throws {Error} With every invalid field, or the field whose schema threw. The original error is its cause
+ *
+ * @internal
+ */
+export function parseWithSchema<TShape extends ZodRawShape>(
+  schema: ZodObject<TShape>,
+  value: unknown,
+  contextLabel: string,
+): z.infer<ZodObject<TShape>> {
+  let result;
+  try {
+    result = schema.safeParse(value);
+  } catch (error) {
+    const data = Object(value) as Readonly<Record<string, unknown>>;
+    const field = Object.entries<unknown>(schema.shape).find(([name, fieldSchema]) =>
+      _throwsWhenParsing(fieldSchema as ZodType, data[name]),
+    );
+    const location = field ? `, in the field "${_toSafeText(field[0])}"` : '';
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `[Promptype] Validation could not run for ${contextLabel}${location}.\n` +
+        `> ${_toSafeText(reason)}\n` +
+        `> Async checks and transforms are not supported: run them first and pass the result.`,
+      { cause: error },
+    );
+  }
+
+  if (!result.success) {
+    throw new Error(formatValidationError(result.error, contextLabel), { cause: result.error });
+  }
+  return result.data;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { assertKnownOptions, formatValidationError } from './index';
+import { assertKnownOptions, formatValidationError, parseWithSchema } from './index';
 import { z } from 'zod';
 
 function failureOf(schema: z.ZodType, input: unknown): z.ZodError {
@@ -207,4 +207,73 @@ describe('assertKnownOptions', () => {
       }).toThrow(`Unknown option "${name}"`);
     },
   );
+});
+
+describe('parseWithSchema', () => {
+  const later = async (value: string) => Promise.resolve(value);
+  const asyncAdvice =
+    '> Async checks and transforms are not supported: run them first and pass the result.';
+
+  function errorOf(run: () => unknown): Error {
+    try {
+      run();
+    } catch (error) {
+      if (error instanceof Error) {
+        return error;
+      }
+    }
+    return expect.unreachable('Expected an Error');
+  }
+
+  it('should return the parsed data', () => {
+    const schema = z.object({ name: z.string().trim() });
+
+    expect(parseWithSchema(schema, { name: ' Ana ' }, 'Component "a"')).toEqual({ name: 'Ana' });
+  });
+
+  it('should list the invalid fields, with the Zod error as the cause', () => {
+    const error = errorOf(() => parseWithSchema(z.object({ name: z.string() }), {}, 'X'));
+
+    expect(error.message).toMatch(/^\[Promptype\] Validation failed for X\n/);
+    expect(error.cause).toBeInstanceOf(z.ZodError);
+  });
+
+  it.each([
+    ['check', z.string().refine(async () => Promise.resolve(true)), 'x'],
+    ['transform', z.string().transform(later), 'x'],
+    // Zod reports this one as a TypeError
+    ['nested transform', z.object({ value: z.string().transform(later) }), { value: 'x' }],
+  ])('should name the field that has an async %s', (_name, field, value) => {
+    const schema = z.object({ first: z.string(), second: field });
+    const error = errorOf(() => parseWithSchema(schema, { first: 'a', second: value }, 'X'));
+
+    expect(error.message).toMatch(
+      /^\[Promptype\] Validation could not run for X, in the field "second"\.\n> /,
+    );
+    expect(error.message).toContain(asyncAdvice);
+    expect(error.cause).toBeInstanceOf(Error);
+  });
+
+  it('should not name a field when a check of the whole object throws', () => {
+    const schema = z.object({ name: z.string() }).refine(async () => Promise.resolve(true));
+
+    expect(errorOf(() => parseWithSchema(schema, { name: 'a' }, 'X')).message).toBe(
+      '[Promptype] Validation could not run for X.\n' +
+        '> Encountered Promise during synchronous parse. Use .parseAsync() instead.\n' +
+        asyncAdvice,
+    );
+  });
+
+  it('should keep a thrown value that is not an Error as the cause', () => {
+    const schema = z.object({
+      name: z.string().refine(() => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw 'no\nway';
+      }),
+    });
+    const error = errorOf(() => parseWithSchema(schema, { name: 'a' }, 'X'));
+
+    expect(error.message).toContain('in the field "name".\n> no\\u{a}way\n');
+    expect(error.cause).toBe('no\nway');
+  });
 });
