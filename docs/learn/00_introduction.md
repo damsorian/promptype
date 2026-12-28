@@ -70,7 +70,7 @@ prompt.asString('system');
 // You are a data analyst.
 ```
 
-Without roles, `components: [role, task]` is enough, and `asString()` returns the whole prompt.
+When no field has text from users, `components: [role, task]` is enough, and `asString()` returns the whole prompt.
 
 ---
 

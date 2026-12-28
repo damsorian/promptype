@@ -228,6 +228,25 @@ function _convertToText<T>(componentKey: string, convert: () => T): T {
 }
 
 /**
+ * Makes a template that reads `context` without a `contextSchema` throw. TypeScript already
+ * rejects it; in JavaScript, the prompt would say `undefined`.
+ * @internal
+ */
+function _withoutContext<T extends object>(
+  componentKey: string,
+  params: T,
+): T & { context: never } {
+  return Object.defineProperty(params, 'context', {
+    get: () => {
+      throw new Error(
+        `[Promptype] The template of component "${componentKey}" reads the context without a contextSchema.\n` +
+          `> Declare the fields that it uses, for example: contextSchema: z.object({ language: z.string() })`,
+      );
+    },
+  }) as T & { context: never };
+}
+
+/**
  * Parses a value with a schema of the component.
  * @throws {Error} With every invalid field, and the Zod error as its cause
  * @internal
@@ -302,12 +321,13 @@ export function createPromptComponent<
   const {
     key,
     schema = z.object({}) as ZodObject<TSchema>,
-    contextSchema = z.object({}) as ZodObject<TContext>,
+    contextSchema: declaredContextSchema,
     template,
     optimizer,
     description,
   } = config;
 
+  const contextSchema = declaredContextSchema ?? (z.object({}) as ZodObject<TContext>);
   _validateFieldNames(key, schema);
   _validateFieldNames(key, contextSchema);
 
@@ -346,11 +366,11 @@ export function createPromptComponent<
 
       const content =
         typeof template === 'function'
-          ? template({
-              input,
-              optimized,
-              context: validContext, // Not in the type without a contextSchema
-            })
+          ? template(
+              declaredContextSchema
+                ? { input, optimized, context: validContext }
+                : _withoutContext(key, { input, optimized }),
+            )
           : _convertToText(key, () => _renderSimpleTemplate(template, input, optimized));
       if (typeof (content as unknown) !== 'string') {
         throw new Error(

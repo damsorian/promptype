@@ -726,11 +726,25 @@ describe('generatePreviews', () => {
       expect(await preview(composition)).toBe('--- user ---\n{{q}}\n');
     });
 
-    it('should write only the text of a single system message', async () => {
+    it('should keep the role of the only message when the other groups render empty', async () => {
+      const history = createPromptComponent({
+        key: 'history',
+        schema: z.object({ history: z.string().optional() }),
+        template: ({ input }) => input.history ?? '',
+      });
       const composition = createPromptComposition({
         id: 'a',
-        components: [{ role: 'system', components: [instructions, note] }],
+        components: [
+          { role: 'system', components: [instructions, note] },
+          { role: 'user', components: [history] },
+        ],
       });
+
+      expect(await preview(composition)).toBe('--- system ---\nBe brief.\nA note.\n');
+    });
+
+    it('should write only the text without role groups', async () => {
+      const composition = createPromptComposition({ id: 'a', components: [instructions, note] });
 
       expect(await preview(composition)).toBe('Be brief.\nA note.\n');
     });
@@ -766,6 +780,48 @@ describe('generatePreviews', () => {
       expect(mockLogger.warnDetail).toHaveBeenCalledWith(
         'missing context: language (add it to the registry entry)',
       );
+    });
+
+    it('should fail when a rule rejects a complete fixture, also without the context', async () => {
+      const route = createPromptComposition({
+        id: 'a',
+        components: [
+          language,
+          createPromptComponent({
+            key: 'route',
+            schema: z.object({ from: z.string(), to: z.string() }),
+            template: '{{from}} {{to}}',
+          }),
+        ],
+        augmentSchema: (schema) => schema.refine(({ from, to }) => from !== to),
+      });
+
+      const stats = await generatePreviews(
+        registryOf({ composition: route, fixtures: { same: { from: 'x', to: 'x' } } }),
+        { outdir },
+      );
+
+      expect(stats).toEqual({ totalBuilds: 0, totalWarnings: 0, totalFailed: 1 });
+    });
+
+    it('should name the context fields that no placeholder fits', async () => {
+      const code = createPromptComposition({
+        id: 'a',
+        components: [
+          createPromptComponent({
+            key: 'code',
+            contextSchema: z.object({ code: z.string().regex(/^[A-Z]{3}-[0-9]{4}$/) }),
+            template: ({ context }) => context.code,
+          }),
+        ],
+      });
+
+      await generatePreviews(registryOf(code), { outdir });
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('(add to the context: code)'),
+      );
+      expect(await read('a_placeholder.txt')).toContain('- context.code: ');
     });
 
     it('should fail when a context value is invalid', async () => {

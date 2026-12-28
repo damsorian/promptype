@@ -34,7 +34,7 @@ export type WrapperStyle =
  * its schema, so compositions can mix components.
  */
 export type ComposableComponent = Pick<
-  PromptComponent,
+  PromptComponent<ZodRawShape, ZodRawShape>,
   'key' | 'schema' | 'contextSchema' | 'render' | 'optimizer' | 'description'
 >;
 
@@ -79,7 +79,8 @@ type FlatComponents<
 
 /**
  * The arguments of `asString()` for a composition with these items: none without role
- * groups, and a role of the composition with them. Optional when the items are not known.
+ * groups, and a role of the composition with them. Optional when the items are not
+ * known, and then `asString()` checks the role when it runs.
  */
 export type AsStringArgs<TItems extends readonly CompositionItem[]> =
   number extends TItems['length']
@@ -131,7 +132,7 @@ export type InferredSchema<TComponents extends readonly CompositionItem[]> = Zod
 
 /**
  * The context of a composition: the fields that its components declare in `contextSchema`.
- * Other fields are allowed, so one context object can serve several compositions.
+ * An object with other fields fits too, so one context can serve several compositions.
  */
 export type InferredContext<TComponents extends readonly CompositionItem[]> =
   number extends FlatComponents<TComponents>['length']
@@ -139,8 +140,8 @@ export type InferredContext<TComponents extends readonly CompositionItem[]> =
     : MergeShapes<FlatComponents<TComponents>, 'contextSchema'> extends infer TShape extends
           ZodRawShape
       ? keyof TShape extends never
-        ? Record<string, unknown>
-        : z.input<ZodObject<{ [TKey in keyof TShape]: TShape[TKey] }>> & Record<string, unknown>
+        ? object
+        : z.input<ZodObject<{ [TKey in keyof TShape]: TShape[TKey] }>> & object
       : never;
 
 /**
@@ -267,9 +268,10 @@ export interface PromptComposition<
   TContext = Record<string, unknown>,
 > extends Readonly<Omit<PromptCompositionConfig, 'components' | 'augmentSchema'>> {
   /**
-   * The components of this composition, in order, without their role groups.
+   * The items of this composition, in order, with their role groups. Reuse them in another
+   * composition to keep the roles.
    */
-  readonly components: readonly ComposableComponent[];
+  readonly components: readonly CompositionItem[];
 
   /**
    * The inferred or augmented input schema.

@@ -172,7 +172,7 @@ export class Promptype {
    * const entry = registry.getComposition('medical-diagnosis');
    * if (entry) {
    *   const prompt = entry.composition.build({ role: 'doctor', task: 'diagnose' });
-   *   console.log(prompt.asString());
+   *   console.log(prompt.asMessages());
    * }
    *
    * @example
@@ -197,6 +197,8 @@ export class Promptype {
       input !== null &&
       'id' in input &&
       'schema' in input &&
+      'contextSchema' in input &&
+      input.contextSchema !== undefined &&
       'build' in input &&
       typeof input.build === 'function'
     );
@@ -240,7 +242,7 @@ export class Promptype {
       if (!this.isCompositionEntry(input)) {
         throw new Error(
           `[Promptype] Registry entry ${String(index)} is not valid.\n` +
-            `> Pass a composition or { composition, fixtures }, with a composition made by createPromptComposition().`,
+            `> Pass a composition or { composition, fixtures }, with a composition made by createPromptComposition() of this version of promptype.`,
         );
       }
 

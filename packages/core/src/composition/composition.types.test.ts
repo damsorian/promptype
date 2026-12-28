@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { createPromptComponent } from '../component/component.factory.js';
+import type { PromptComponent, TemplateFunction } from '../component/component.types.js';
 import { createPromptComposition } from './composition.factory.js';
 import type { ComposableComponent, PromptComposition, RoleGroup } from './composition.types.js';
 import type { UniversalPromptInstance } from '../utils/core.types.js';
@@ -242,10 +243,48 @@ describe('composition build input types', () => {
     });
 
     it('should allow other context fields, for other compositions', () => {
-      expectTypeOf(composition.build).toBeCallableWith(
-        { task: 'x' },
-        { context: { language: 'Spanish', plan: 'free' } },
-      );
+      interface RequestContext {
+        language: 'English' | 'Spanish';
+        plan: string;
+      }
+      const context: RequestContext = { language: 'Spanish', plan: 'free' };
+      const plain = createPromptComposition({ id: 'plain', components: [staticComponent] });
+      const optional = createPromptComposition({
+        id: 'optional-context',
+        components: [
+          createPromptComponent({
+            key: 'tone',
+            contextSchema: z.object({ tone: z.string().optional() }),
+            template: ({ context: { tone } }) => tone ?? '',
+          }),
+        ],
+      });
+
+      expectTypeOf(composition.build).toBeCallableWith({ task: 'x' }, { context });
+      expectTypeOf(plain.build).toBeCallableWith({}, { context });
+      expectTypeOf(optional.build).toBeCallableWith({}, { context });
+      expectTypeOf(optional.build).toBeCallableWith();
+    });
+
+    it('should keep the check next to a component with a one-argument annotation', () => {
+      const annotated: PromptComponent<{ task: z.ZodString }> = createPromptComponent({
+        key: 'annotated',
+        schema: z.object({ task: z.string() }),
+        template: '{{task}}',
+      });
+      const template: TemplateFunction<{ task: z.ZodString }> = ({ input }) => input.task;
+      const templated = createPromptComponent({
+        key: 'templated',
+        schema: annotated.schema,
+        template,
+      });
+      const mixed = createPromptComposition({
+        id: 'mixed',
+        components: [annotated, templated, languageComponent],
+      });
+
+      // @ts-expect-error the context is required
+      expectTypeOf(mixed.build).toBeCallableWith({ task: 'x' });
     });
 
     it('should have no context in a template without a contextSchema', () => {

@@ -6,8 +6,9 @@
 Group components by message role. Role groups replace `messageRoles`.
 
 - An item of `components` can be `{ role, components }`. `asMessages()` returns one message for each group, and components outside a group are `system`.
-- With groups, `asString('system')` returns only the text of that role. `asString()` without a role does not compile, and it throws in JavaScript.
+- With groups, `asString('system')` returns only the text of that role. `asString()` without a role does not compile. It throws when TypeScript does not know the groups: in JavaScript, or with a composition from the registry or typed as `PromptComposition`.
 - Removed the `messageRoles` option of `createPromptComposition`. A composition that still passes it throws.
+- `composition.components` has the role groups, so another composition can reuse them.
 - A value in `components` that is not a component, such as an `undefined` import, throws an error with its position.
 - `promptype-cli`: previews of prompts with roles show each message under its role.
 

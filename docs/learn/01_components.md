@@ -90,7 +90,8 @@ language.render({}, { language: 'Spanish' }).content;
 
 - The context is the second argument of `render()`, and the `context` option of `build()`.
 - The template gets only the declared fields. String templates read the input, not the context.
-- Without `contextSchema`, a template has no `context`, so it cannot print a value that nothing checks.
+- Without `contextSchema`, a template has no `context`. Reading it does not compile, and it throws in JavaScript.
+- The schema checks the type, not the intent: a value is inserted without escaping. Prefer `z.enum()` to `z.string()`.
 
 Schemas and templates are synchronous. Load data first, then pass it as input.
 

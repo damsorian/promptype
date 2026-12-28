@@ -146,13 +146,15 @@ function _validateItems(compositionId: string, items: unknown, path = 'component
       typeof item === 'object' &&
       item !== null &&
       'render' in item &&
-      typeof item.render === 'function';
+      typeof item.render === 'function' &&
+      'contextSchema' in item &&
+      item.contextSchema !== undefined;
     if (!isComponent) {
       throw new Error(
         `[Promptype] ${itemPath} of composition "${compositionId}" is not a component.\n` +
           (item === undefined
             ? `> It is undefined. Check its import: a circular import can leave it without a value.`
-            : `> Use a component made by createPromptComponent(), or a { role, components } group.`),
+            : `> Use a component made by createPromptComponent() of this version of promptype, or a { role, components } group.`),
       );
     }
   }
@@ -505,7 +507,7 @@ export function createPromptComposition<
     InferredContext<TComponents>
   > = {
     id,
-    components,
+    components: items,
     pattern,
     description,
     componentWrapper,

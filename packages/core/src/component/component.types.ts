@@ -57,7 +57,7 @@ export interface ComponentRenderResult {
  */
 export type TemplateFunctionParams<
   TSchema extends ZodRawShape,
-  TContext extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = EmptyShape,
 > = TemplateInputParams<TSchema> & TemplateContextParams<TContext>;
 
 /**
@@ -113,7 +113,7 @@ export interface TemplateInputParams<TSchema extends ZodRawShape> {
  */
 export type TemplateFunction<
   TSchema extends ZodRawShape,
-  TContext extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = EmptyShape,
 > = (params: TemplateFunctionParams<TSchema, TContext>) => string;
 
 /**
@@ -122,7 +122,7 @@ export type TemplateFunction<
  */
 export interface PromptComponentConfig<
   TSchema extends ZodRawShape = ZodRawShape,
-  TContext extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = EmptyShape,
 > {
   /**
    * A unique semantic key for the component (e.g., 'role', 'task', 'rules').
@@ -184,7 +184,7 @@ export interface PromptComponentConfig<
  */
 export interface PromptComponent<
   TSchema extends ZodRawShape = ZodRawShape,
-  TContext extends ZodRawShape = ZodRawShape,
+  TContext extends ZodRawShape = EmptyShape,
 > extends Readonly<PromptComponentConfig<TSchema, TContext>> {
   /**
    * The Zod schema that defines the component's input variables.

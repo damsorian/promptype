@@ -1068,6 +1068,19 @@ ${input.items.map((item) => `- ${item}`).join('\n')}`;
     );
   });
 
+  it('should throw when a template reads the context without a contextSchema', () => {
+    const template = ({ context }: { context?: { language?: string } }) =>
+      `Answer in ${String(context?.language)}.`;
+    const component = createPromptComponent({
+      key: 'language',
+      template: template as () => string,
+    });
+
+    expect(() => component.render()).toThrow(
+      'component "language" reads the context without a contextSchema',
+    );
+  });
+
   it('should validate the context with contextSchema', () => {
     const component = createPromptComponent({
       key: 'language',

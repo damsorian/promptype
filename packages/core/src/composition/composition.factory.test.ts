@@ -878,18 +878,19 @@ describe('createPromptComposition', () => {
       expect(prompt.asString('user')).toBe('');
     });
 
-    it('should check patterns, duplicate keys and the component list across the groups', () => {
+    it('should check patterns and duplicate keys across the groups', () => {
       const pattern = createCompositionPattern({
         id: 'ordered',
         components: [{ key: 'role' }, { key: 'task' }],
       });
-      const composition = createPromptComposition({
-        id: 'across',
-        components: [userComponent, { role: 'user', components: [taskComponent] }],
-        pattern,
-      });
+      expect(() =>
+        createPromptComposition({
+          id: 'across',
+          components: [{ role: 'user', components: [taskComponent] }, userComponent],
+          pattern,
+        }),
+      ).toThrow('required order');
 
-      expect(composition.components).toEqual([userComponent, taskComponent]);
       expect(() =>
         createPromptComposition({
           id: 'duplicate',
@@ -934,6 +935,16 @@ describe('createPromptComposition', () => {
       ).toThrow(message);
     });
 
+    it('should expose its items, so another composition keeps the roles', () => {
+      const source = createPromptComposition({
+        id: 'source',
+        components: [userComponent, { role: 'user', components: [taskComponent] }],
+      });
+      const copy = createPromptComposition({ id: 'copy', components: source.components });
+
+      expect(copy.build(data).asMessages()).toEqual(source.build(data).asMessages());
+    });
+
     it('should reject messageRoles, which role groups replace', () => {
       const config = {
         id: 'legacy',
@@ -958,10 +969,8 @@ describe('createPromptComposition', () => {
         components: [languageComponent, taskComponent],
       });
 
-      const prompt = composition.build(
-        { task: 'help' },
-        { context: { language: 'Spanish', plan: 'free' } },
-      );
+      const context = { language: 'Spanish' as const, plan: 'free' };
+      const prompt = composition.build({ task: 'help' }, { context });
       expect(prompt.asString()).toBe('Answer in Spanish. language\nTask: help');
       expect(Object.keys(composition.contextSchema.shape)).toEqual(['language']);
     });
@@ -1021,6 +1030,14 @@ describe('createPromptComposition', () => {
           components: [withField('a', language), withField('b', z.string())],
         }),
       ).toThrow('Context field "language" has different schemas in components "a" and "b"');
+    });
+
+    it('should reject a component of a version without contextSchema', () => {
+      const legacy: unknown = { ...taskComponent, contextSchema: undefined };
+
+      expect(() =>
+        createPromptComposition({ id: 'legacy', components: [legacy as ComposableComponent] }),
+      ).toThrow('createPromptComponent() of this version of promptype');
     });
 
     it('should ignore the context when no component declares it', () => {

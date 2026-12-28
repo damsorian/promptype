@@ -82,8 +82,7 @@ function formatFallbackPreview(
 }
 
 /**
- * Renders the prompt as text. A prompt that is not a single `system` message shows each
- * message under a line with its role.
+ * Renders the prompt as text. With role groups, each message goes under a line with its role.
  */
 function renderPrompt(
   composition: BuildTarget['composition'],
@@ -91,14 +90,19 @@ function renderPrompt(
   context: Record<string, unknown>,
 ): string {
   const messages = composition.build(data, { context }).asMessages();
-  const [message] = messages;
-  if (!message) {
-    return '';
+  const hasRoleGroups = composition.components.some((item) => 'components' in item);
+  return messages
+    .map(({ role, content }) => (hasRoleGroups ? `--- ${role} ---\n${content}` : content))
+    .join('\n\n');
+}
+
+function isAccepted(schema: BuildTarget['composition']['schema'], data: unknown): boolean {
+  try {
+    return schema.safeParse(data).success;
+  } catch {
+    // A refinement or transform of the user can throw with a value it does not expect
+    return false;
   }
-  if (messages.length === 1 && message.role === 'system') {
-    return message.content;
-  }
-  return messages.map(({ role, content }) => `--- ${role} ---\n${content}`).join('\n\n');
 }
 
 /** Lists the fields of a schema for the header, and which ones the example has. */
@@ -349,7 +353,6 @@ export async function generatePreviews(
       context,
       contextAnalysis.missing,
     );
-    unresolved.push(...contextWithPlaceholders.unresolved);
 
     let rendered: string;
     let buildFailed = false;
@@ -363,11 +366,17 @@ export async function generatePreviews(
       const analyses = [analysis, contextAnalysis];
       buildFailed =
         analyses.every(({ status }) => status === 'complete') ||
-        analyses.some(({ invalid }) => invalid.length > 0);
+        analyses.some(({ invalid }) => invalid.length > 0) ||
+        // A rule between fields can reject a complete fixture, whatever the context has
+        (analysis.status === 'complete' && !isAccepted(composition.schema, data));
       // Only the placeholders: fixture values can have circular references
-      const placeholders = Object.fromEntries(
-        analysis.missing.map((field) => [field, dataWithPlaceholders[field]]),
-      );
+      const placeholders = Object.fromEntries([
+        ...analysis.missing.map((field) => [field, dataWithPlaceholders[field]]),
+        ...contextAnalysis.missing.map((field) => [
+          `context.${field}`,
+          contextWithPlaceholders.data[field],
+        ]),
+      ]) as Record<string, unknown>;
       rendered = formatFallbackPreview(placeholders, {
         title: buildFailed
           ? 'Preview failed: the prompt could not be built.'
@@ -380,7 +389,10 @@ export async function generatePreviews(
       } else {
         logger.warn(
           `${composition.id}/${name}: using fallback preview, the prompt does not build with placeholders` +
-            (unresolved.length > 0 ? ` (add to the fixture: ${unresolved.join(', ')})` : ''),
+            (unresolved.length > 0 ? ` (add to the fixture: ${unresolved.join(', ')})` : '') +
+            (contextWithPlaceholders.unresolved.length > 0
+              ? ` (add to the context: ${contextWithPlaceholders.unresolved.join(', ')})`
+              : ''),
         );
       }
     }
