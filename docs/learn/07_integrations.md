@@ -6,21 +6,24 @@ Promptype returns strings and `{ role, content }` messages, so it needs no adapt
 import { createPromptComponent, createPromptComposition } from 'promptype';
 import { z } from 'zod';
 
+const role = createPromptComponent({
+  key: 'role',
+  schema: z.object({ role: z.string() }),
+  template: 'You are a {{role}}.',
+});
+
+const task = createPromptComponent({
+  key: 'task',
+  schema: z.object({ task: z.string().max(2000) }),
+  template: '{{task}}',
+});
+
 const assistant = createPromptComposition({
   id: 'assistant',
   components: [
-    createPromptComponent({
-      key: 'role',
-      schema: z.object({ role: z.string() }),
-      template: 'You are a {{role}}.',
-    }),
-    createPromptComponent({
-      key: 'task',
-      schema: z.object({ task: z.string().max(2000) }),
-      template: '{{task}}',
-    }),
+    { role: 'system', components: [role] },
+    { role: 'user', components: [task] },
   ],
-  messageRoles: { role: 'system', task: 'user' },
 });
 
 const prompt = assistant.build({ role: 'data analyst', task: 'Explain the trend' });
@@ -37,32 +40,43 @@ import OpenAI from 'openai';
 
 const openai = new OpenAI();
 
-await openai.chat.completions.create({
-  model: 'gpt-4o',
-  messages: prompt.asMessages(),
+await openai.responses.create({
+  model: 'gpt-6.2-sol',
+  instructions: prompt.asString('system'),
+  input: prompt.asString('user'),
 });
 ```
 
 ---
 
-## Anthropic
+## Gemini
 
-The Messages API takes the system prompt apart from the messages:
+```ts
+import { GoogleGenAI } from '@google/genai';
+
+const gemini = new GoogleGenAI({});
+
+await gemini.interactions.create({
+  model: 'gemini-4-hydrogen',
+  system_instruction: prompt.asString('system'),
+  input: prompt.asString('user'),
+});
+```
+
+---
+
+## Claude
 
 ```ts
 import Anthropic from '@anthropic-ai/sdk';
 
 const anthropic = new Anthropic();
-const messages = prompt.asMessages();
 
 await anthropic.messages.create({
   model: 'claude-opus-5-5',
   max_tokens: 16000,
-  system: messages
-    .filter((message) => message.role === 'system')
-    .map((message) => message.content)
-    .join('\n'),
-  messages: messages.flatMap(({ role, content }) => (role === 'system' ? [] : [{ role, content }])),
+  system: prompt.asString('system'),
+  messages: [{ role: 'user', content: prompt.asString('user') }],
 });
 ```
 
@@ -73,7 +87,7 @@ await anthropic.messages.create({
 ```ts
 import { ChatOpenAI } from '@langchain/openai';
 
-const model = new ChatOpenAI({ model: 'gpt-4o' });
+const model = new ChatOpenAI({ model: 'gpt-6.2-sol' });
 
 await model.invoke(prompt.asMessages().map(({ role, content }) => ({ type: role, content })));
 ```
@@ -90,13 +104,7 @@ import { RequestContext } from '@mastra/core/request-context';
 
 const instructions = createPromptComposition({
   id: 'instructions',
-  components: [
-    createPromptComponent({
-      key: 'role',
-      schema: z.object({ role: z.string() }),
-      template: 'You are a {{role}}.',
-    }),
-  ],
+  components: [role],
 });
 
 const agent = new Agent({

@@ -1,10 +1,13 @@
 import { z, ZodObject, ZodRawShape } from 'zod';
 import {
+  AsStringArgs,
   ComposableComponent,
+  CompositionItem,
   InferredSchema,
   MessageRole,
   PromptComposition,
   PromptCompositionConfig,
+  RoleGroup,
   WrapperStyle,
 } from './composition.types.js';
 import {
@@ -12,7 +15,6 @@ import {
   ChatMessage,
   ComponentMetadata,
   BuildOptions,
-  OptimizationMetadata,
 } from '../utils/core.types.js';
 import { CompositionPattern } from './pattern/composition-pattern.types.js';
 import { assertKnownOptions, formatValidationError } from '../utils/errors/index.js';
@@ -29,8 +31,13 @@ const COMPOSITION_OPTIONS = {
   augmentSchema: true,
   description: true,
   componentWrapper: true,
-  messageRoles: true,
 } as const satisfies Record<keyof PromptCompositionConfig, true>;
+
+/** Options of each `{ role, components }` group. */
+const ROLE_GROUP_OPTIONS = {
+  role: true,
+  components: true,
+} as const satisfies Record<keyof RoleGroup, true>;
 
 const MESSAGE_ROLES: readonly string[] = ['system', 'user', 'assistant'] satisfies MessageRole[];
 
@@ -89,32 +96,96 @@ function _validateWrapper(compositionId: string, wrapperStyle: WrapperStyle): vo
   }
 }
 
+function _isRoleGroup(item: CompositionItem): item is RoleGroup {
+  return 'components' in item;
+}
+
 /**
- * Validates that every entry of `messageRoles` names a component and a known role,
- * so a typo cannot leave a component out of the messages.
+ * Validates that `components` has only components and role groups.
  *
- * @throws {Error} When a key matches no component or a role is not supported
+ * @throws {Error} When an item is not a component (`undefined` in a circular import, for
+ *   example), a role is not supported, or a group is inside another group
  * @internal
  */
-function _validateMessageRoles(
-  compositionId: string,
-  messageRoles: Record<string, MessageRole>,
-  componentKeys: ReadonlySet<string>,
-): void {
-  for (const [key, role] of Object.entries(messageRoles)) {
-    if (!componentKeys.has(key)) {
-      throw new Error(
-        `[Promptype] messageRoles of composition "${compositionId}" has "${key}", which is not a component.\n` +
-          `> Component keys: ${[...componentKeys].join(', ')}`,
-      );
+function _validateItems(compositionId: string, items: unknown, path = 'components'): void {
+  if (!Array.isArray(items)) {
+    throw new Error(
+      `[Promptype] Composition "${compositionId}" needs an array of components in ${path}.`,
+    );
+  }
+
+  for (const [index, item] of (items as unknown[]).entries()) {
+    const itemPath = `${path}[${String(index)}]`;
+
+    if (typeof item === 'object' && item !== null && 'components' in item) {
+      if (path !== 'components') {
+        throw new Error(
+          `[Promptype] ${itemPath} of composition "${compositionId}" is a role group inside another group.\n` +
+            `> Put every group in the components of the composition.`,
+        );
+      }
+      assertKnownOptions(item, ROLE_GROUP_OPTIONS, `${itemPath} of composition "${compositionId}"`);
+      const role = 'role' in item ? item.role : undefined;
+      if (typeof role !== 'string' || !MESSAGE_ROLES.includes(role)) {
+        throw new Error(
+          `[Promptype] Invalid role "${String(role)}" in ${itemPath} of composition "${compositionId}".\n` +
+            `> Valid roles: ${MESSAGE_ROLES.join(', ')}`,
+        );
+      }
+      _validateItems(compositionId, item.components, `${itemPath}.components`);
+      continue;
     }
-    if (!MESSAGE_ROLES.includes(role)) {
+
+    const isComponent =
+      typeof item === 'object' &&
+      item !== null &&
+      'render' in item &&
+      typeof item.render === 'function';
+    if (!isComponent) {
       throw new Error(
-        `[Promptype] Invalid role "${role}" for component "${key}" in composition "${compositionId}".\n` +
-          `> Valid roles: ${MESSAGE_ROLES.join(', ')}`,
+        `[Promptype] ${itemPath} of composition "${compositionId}" is not a component.\n` +
+          (item === undefined
+            ? `> It is undefined. Check its import: a circular import can leave it without a value.`
+            : `> Use a component made by createPromptComponent(), or a { role, components } group.`),
       );
     }
   }
+}
+
+/** Joins texts with a line break. Those that render empty add nothing to the prompt. */
+function _joinTexts(texts: readonly string[]): string {
+  return texts.filter((text) => text !== '').join('\n');
+}
+
+/** The components of one message. */
+interface MessageGroup {
+  role: MessageRole;
+  components: ComposableComponent[];
+}
+
+/**
+ * Splits the components into messages: one per role group, and one `system` message for
+ * each run of components outside a group.
+ * @internal
+ */
+function _groupByMessage(items: readonly CompositionItem[]): MessageGroup[] {
+  const groups: MessageGroup[] = [];
+  let looseGroup: MessageGroup | undefined;
+
+  for (const item of items) {
+    if (_isRoleGroup(item)) {
+      groups.push({ role: item.role, components: [...item.components] });
+      looseGroup = undefined;
+      continue;
+    }
+    if (!looseGroup) {
+      looseGroup = { role: 'system', components: [] };
+      groups.push(looseGroup);
+    }
+    looseGroup.components.push(item);
+  }
+
+  return groups;
 }
 
 /**
@@ -290,12 +361,11 @@ function _pickFields(
  *
  * @param config - Configuration object for the composition
  * @param config.id - Unique identifier for the composition (alphanumeric, underscores, hyphens; must start with a letter)
- * @param config.components - Array of prompt components to compose
+ * @param config.components - Array of prompt components, or `{ role, components }` groups, to compose
  * @param config.pattern - Optional pattern that enforces component presence and order
  * @param config.augmentSchema - Optional function that adds fields or refinements to the inferred schema
  * @param config.description - Optional description of the composition's purpose
  * @param config.componentWrapper - Wrapping style for components: "xml", "markdown", "brackets", "none", or custom function (default: "none")
- * @param config.messageRoles - Optional mapping of component keys to message roles for chat APIs
  *
  * @returns A PromptComposition object with schema, build method, and metadata access
  * @throws {Error} When an option is unknown or invalid, the components do not match the pattern, or their schemas conflict
@@ -316,24 +386,30 @@ function _pickFields(
  * ```
  */
 export function createPromptComposition<
-  const TComponents extends readonly ComposableComponent[],
+  const TComponents extends readonly CompositionItem[],
   TSchema extends ZodObject<ZodRawShape> = InferredSchema<TComponents>,
->(config: PromptCompositionConfig<TComponents, TSchema>): PromptComposition<z.input<TSchema>> {
+>(
+  config: PromptCompositionConfig<TComponents, TSchema>,
+): PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>> {
   // --- Initial Validation and Schema Inference ---
   const {
     id,
-    components,
+    components: items,
     pattern,
     augmentSchema,
     description,
     componentWrapper = 'none',
-    messageRoles,
   } = config;
 
   // Validate composition ID format
   validateCompositionId(id);
   assertKnownOptions(config, COMPOSITION_OPTIONS, `composition "${id}"`);
   _validateWrapper(id, componentWrapper);
+  _validateItems(id, items);
+
+  const hasRoleGroups = items.some(_isRoleGroup);
+  const messageGroups = _groupByMessage(items);
+  const components = messageGroups.flatMap((group) => group.components);
 
   // Validate no duplicate component keys
   const seenComponentKeys = new Set<string>();
@@ -348,12 +424,7 @@ export function createPromptComposition<
     seenComponentKeys.add(component.key);
   }
 
-  if (messageRoles) {
-    _validateMessageRoles(id, messageRoles, seenComponentKeys);
-  }
-
-  // Hardcoded separator: single newline
-  const separator = '\n';
+  const roles = new Set(messageGroups.map((group) => group.role));
 
   // Validate pattern structure (presence and order) if provided
   if (pattern) {
@@ -363,21 +434,18 @@ export function createPromptComposition<
   const inferredSchema = _inferSchema(id, components);
   // _inferSchema builds at runtime the schema that InferredSchema<TComponents> describes
   const finalSchema: ZodObject<ZodRawShape> = augmentSchema
-    ? augmentSchema(inferredSchema as InferredSchema<TComponents>)
+    ? augmentSchema(inferredSchema)
     : inferredSchema;
   _validateAugmentedSchema(id, inferredSchema, finalSchema);
 
-  // Private helper function for rendering components
-  const renderComponents = (
+  // Private helper function for rendering components, grouped by message
+  const renderGroups = (
     data: unknown,
     context?: Record<string, unknown>,
   ): {
     validatedData: Record<string, unknown>;
-    parts: {
-      key: string;
-      renderedText: string;
-      optimizationMetadata?: OptimizationMetadata;
-    }[];
+    groups: ChatMessage[];
+    componentsMetadata: ComponentMetadata[];
   } => {
     const validation = finalSchema.safeParse(data);
     if (!validation.success) {
@@ -386,88 +454,67 @@ export function createPromptComposition<
       });
     }
 
-    // After validation, data is guaranteed to match the schema structure
-    const validatedData = validation.data;
-
     // Each component parses its own fields from the original input with its own schema,
     // so transforms are not applied on top of the result of the composition schema
     const input = data as Readonly<Record<string, unknown>>; // finalSchema accepts only objects
 
-    const parts = components.map((component) => {
-      const renderResult = component.render(_pickFields(input, component), context);
-      const wrappedContent = _applyWrapper(renderResult.content, component.key, componentWrapper);
-      return {
-        key: component.key,
-        renderedText: wrappedContent,
-        optimizationMetadata: renderResult.metadata.optimization,
-      };
+    const componentsMetadata: ComponentMetadata[] = [];
+    const groups = messageGroups.map(({ role, components: groupComponents }) => {
+      const texts = groupComponents.map((component) => {
+        const { content, metadata } = component.render(_pickFields(input, component), context);
+        componentsMetadata.push({
+          key: component.key,
+          ...(metadata.optimization && { optimization: metadata.optimization }),
+        });
+        return _applyWrapper(content, component.key, componentWrapper);
+      });
+      return { role, content: _joinTexts(texts) };
     });
 
-    return { validatedData, parts };
+    return { validatedData: validation.data, groups, componentsMetadata };
   };
 
-  // Helper: Build per-component metadata
-  const _buildComponentsMetadata = (
-    renderedParts: {
-      key: string;
-      optimizationMetadata?: OptimizationMetadata;
-    }[],
-  ): ComponentMetadata[] =>
-    renderedParts.map((part) => {
-      const metadata: ComponentMetadata = { key: part.key };
-
-      if (part.optimizationMetadata) {
-        metadata.optimization = part.optimizationMetadata;
-      }
-
-      return metadata;
-    });
-
   // --- Returned Object Implementation ---
-  const composition: PromptComposition<z.input<TSchema>> = {
+  const composition: PromptComposition<z.input<TSchema>, AsStringArgs<TComponents>> = {
     id,
-    components,
+    components: items,
     pattern,
     description,
     componentWrapper,
-    messageRoles,
 
     schema: finalSchema,
 
-    build(data: unknown, options?: BuildOptions): UniversalPromptInstance {
-      const context = options?.context;
-      const { validatedData, parts: renderedParts } = renderComponents(data, context);
+    build(
+      data: unknown,
+      options?: BuildOptions,
+    ): UniversalPromptInstance<AsStringArgs<TComponents>> {
+      const { validatedData, groups, componentsMetadata } = renderGroups(data, options?.context);
 
-      const componentsMetadata = _buildComponentsMetadata(renderedParts);
-
-      // Components that render empty stay in the metadata but add nothing to the prompt
-      const includedParts = renderedParts.filter((p) => p.renderedText !== '');
-
-      // Join components with separator
-      const fullPromptText = includedParts.map((p) => p.renderedText).join(separator);
-
-      // Intelligent asMessages() with messageRoles
-      const getMessages = () => {
-        if (!messageRoles) {
-          // Default: single system message, or none when there is nothing to send
-          return fullPromptText === ''
-            ? []
-            : [{ role: 'system' as const, content: fullPromptText }];
-        }
-
-        // Map each component to its role
-        return includedParts.reduce<ChatMessage[]>((acc, p) => {
-          const role = Object.hasOwn(messageRoles, p.key) ? messageRoles[p.key] : undefined;
-          if (role) {
-            acc.push({ role, content: p.renderedText });
+      return {
+        asString: (role?: MessageRole) => {
+          if (role === undefined) {
+            if (hasRoleGroups) {
+              throw new Error(
+                `[Promptype] Composition "${id}" has role groups, so asString() needs a role.\n` +
+                  `> Use asString("system"), for example, or asMessages() for the whole prompt.`,
+              );
+            }
+            return _joinTexts(groups.map((group) => group.content));
           }
-          return acc;
-        }, []);
-      };
 
-      const promptInstance: UniversalPromptInstance = {
-        asString: () => fullPromptText,
-        asMessages: getMessages,
+          if (!roles.has(role)) {
+            throw new Error(
+              `[Promptype] Composition "${id}" has no "${role}" components.\n` +
+                `> Roles: ${[...roles].join(', ') || '(none)'}`,
+            );
+          }
+          return _joinTexts(
+            groups.filter((group) => group.role === role).map((group) => group.content),
+          );
+        },
+
+        asMessages: () =>
+          groups.filter((group) => group.content !== '').map((group) => ({ ...group })),
 
         metadata: {
           id: id,
@@ -475,8 +522,6 @@ export function createPromptComposition<
           components: componentsMetadata,
         },
       };
-
-      return promptInstance;
     },
   };
 

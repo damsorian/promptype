@@ -694,4 +694,59 @@ describe('generatePreviews', () => {
       expect(mockLogger.info).not.toHaveBeenCalled();
     });
   });
+
+  describe('prompts with roles', () => {
+    const instructions = createPromptComponent({ key: 'instructions', template: 'Be brief.' });
+    const note = createPromptComponent({ key: 'note', template: 'A note.' });
+    const question = createPromptComponent({
+      key: 'question',
+      schema: z.object({ q: z.string() }),
+      template: '{{q}}',
+    });
+    const preview = async (...compositions: CompositionInput[]) => {
+      await generatePreviews(registryOf(...compositions), { outdir, metadata: false });
+      return read('a_placeholder.txt');
+    };
+
+    it('should write each message under its role', async () => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [instructions, { role: 'user', components: [question] }],
+      });
+
+      expect(await preview(composition)).toBe('--- system ---\nBe brief.\n\n--- user ---\n{{q}}\n');
+    });
+
+    it('should name the role of a single message that is not system', async () => {
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [{ role: 'user', components: [question] }],
+      });
+
+      expect(await preview(composition)).toBe('--- user ---\n{{q}}\n');
+    });
+
+    it('should keep the role of the only message when the other groups render empty', async () => {
+      const history = createPromptComponent({
+        key: 'history',
+        schema: z.object({ history: z.string().optional() }),
+        template: ({ input }) => input.history ?? '',
+      });
+      const composition = createPromptComposition({
+        id: 'a',
+        components: [
+          { role: 'system', components: [instructions, note] },
+          { role: 'user', components: [history] },
+        ],
+      });
+
+      expect(await preview(composition)).toBe('--- system ---\nBe brief.\nA note.\n');
+    });
+
+    it('should write only the text without role groups', async () => {
+      const composition = createPromptComposition({ id: 'a', components: [instructions, note] });
+
+      expect(await preview(composition)).toBe('Be brief.\nA note.\n');
+    });
+  });
 });

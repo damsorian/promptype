@@ -11,9 +11,10 @@ export interface ZodObjectLike {
 export interface BuildTarget {
   composition: {
     id: string;
+    components: readonly object[];
     schema: Parameters<typeof analyzeFixtureStatus>[0];
     build: (data: Record<string, unknown>) => {
-      asString: () => string;
+      asMessages: () => { role: string; content: string }[];
     };
   };
   name: string;

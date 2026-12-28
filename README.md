@@ -160,23 +160,26 @@ shippingAgent.build({ plan: 'free', openOrders: 1 }).asString();
 
 Edit `policies`, and both agents change.
 
-A composition can also return messages. This step reads the ticket and chooses the agent:
+A composition can also return messages, one for each group of components with a role. This step reads the ticket and chooses the agent:
 
 ```ts
+const instructions = createPromptComponent({
+  key: 'instructions',
+  template: 'Classify the ticket. Answer only "refunds" or "shipping".',
+});
+
+const ticket = createPromptComponent({
+  key: 'ticket',
+  schema: z.object({ ticket: z.string().min(1).max(5000) }),
+  template: '{{ticket}}',
+});
+
 const triage = createPromptComposition({
   id: 'triage',
   components: [
-    createPromptComponent({
-      key: 'instructions',
-      template: 'Classify the ticket. Answer only "refunds" or "shipping".',
-    }),
-    createPromptComponent({
-      key: 'ticket',
-      schema: z.object({ ticket: z.string().min(1).max(5000) }),
-      template: '{{ticket}}',
-    }),
+    { role: 'system', components: [instructions] },
+    { role: 'user', components: [ticket] },
   ],
-  messageRoles: { instructions: 'system', ticket: 'user' },
 });
 
 triage.build({ ticket: 'Where is my package?' }).asMessages();
@@ -291,7 +294,7 @@ import { RequestContext } from '@mastra/core/request-context';
 const agent = new Agent({
   id: 'refunds-agent',
   name: 'Refunds agent',
-  model: 'openai/gpt-4o',
+  model: 'openai/gpt-6.2-sol',
   instructions: ({ requestContext }) =>
     refundsAgent
       .build({ plan: requestContext.get('plan'), openOrders: requestContext.get('openOrders') })
@@ -311,7 +314,7 @@ await agent.generate('Where is my refund?', { requestContext });
 import { createAgent } from 'langchain';
 
 const agent = createAgent({
-  model: 'openai:gpt-4o',
+  model: 'openai:gpt-6.2-sol',
   tools: [],
   systemPrompt: refundsAgent.build({ plan: 'pro', openOrders: 2 }).asString(),
 });
@@ -321,7 +324,7 @@ await agent.invoke({ messages: [{ role: 'user', content: 'Where is my refund?' }
 
 ### Model providers
 
-Without a framework, send the messages with the client of your provider. These examples send the triage step:
+Without a framework, send the text of each role with the client of your provider. These examples send the triage step:
 
 ```ts
 const triagePrompt = triage.build({ ticket: 'Where is my package?' });
@@ -334,12 +337,28 @@ import OpenAI from 'openai';
 
 const openai = new OpenAI();
 
-await openai.chat.completions.create({ model: 'gpt-4o', messages: triagePrompt.asMessages() });
+await openai.responses.create({
+  model: 'gpt-6.2-sol',
+  instructions: triagePrompt.asString('system'),
+  input: triagePrompt.asString('user'),
+});
 ```
 
-#### Anthropic
+#### Gemini
 
-The system prompt goes apart from the messages:
+```ts
+import { GoogleGenAI } from '@google/genai';
+
+const gemini = new GoogleGenAI({});
+
+await gemini.interactions.create({
+  model: 'gemini-4-hydrogen',
+  system_instruction: triagePrompt.asString('system'),
+  input: triagePrompt.asString('user'),
+});
+```
+
+#### Claude
 
 ```ts
 import Anthropic from '@anthropic-ai/sdk';
@@ -349,14 +368,8 @@ const anthropic = new Anthropic();
 await anthropic.messages.create({
   model: 'claude-opus-5-5',
   max_tokens: 16000,
-  system: triagePrompt
-    .asMessages()
-    .filter((message) => message.role === 'system')
-    .map((message) => message.content)
-    .join('\n'),
-  messages: triagePrompt
-    .asMessages()
-    .flatMap(({ role, content }) => (role === 'system' ? [] : [{ role, content }])),
+  system: triagePrompt.asString('system'),
+  messages: [{ role: 'user', content: triagePrompt.asString('user') }],
 });
 ```
 
@@ -365,11 +378,11 @@ await anthropic.messages.create({
 When one prompt needs the response of another, build each one when you need it. `ask` is your function that calls the model:
 
 ```ts
-const team = await ask(triage.build({ ticket }).asMessages());
+const team = await ask(triage.build({ ticket: question }).asMessages());
 const agent = team === 'refunds' ? refundsAgent : shippingAgent;
 const answer = await ask([
   { role: 'system', content: agent.build({ plan: 'pro', openOrders: 2 }).asString() },
-  { role: 'user', content: ticket },
+  { role: 'user', content: question },
 ]);
 ```
 
@@ -460,9 +473,9 @@ Each guide stands on its own. The numbers are the reading order.
 | [04 Registry](docs/learn/04_registry.md)                     | All your prompts in one place                      |
 | [05 Previews](docs/learn/05_previews.md)                     | Prompts as text files, options, CI                 |
 | [06 Multi-step prompts](docs/learn/06_multi_step_prompts.md) | Prompts that use the response of the previous one  |
-| [07 Integrations](docs/learn/07_integrations.md)             | OpenAI, Anthropic, LangChain, Mastra               |
+| [07 Integrations](docs/learn/07_integrations.md)             | OpenAI, Gemini, Claude, LangChain, Mastra          |
 
-To run a complete project, see [examples/basic](examples/basic). Upgrading from 1.x? See the [changelog](packages/core/CHANGELOG.md).
+To run a complete project, see [examples/basic](examples/basic). Upgrading from an earlier version? See the [changelog](packages/core/CHANGELOG.md).
 
 ---
 

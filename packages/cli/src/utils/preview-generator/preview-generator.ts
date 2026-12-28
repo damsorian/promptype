@@ -81,6 +81,20 @@ function formatFallbackPreview(
   return stripControlCharacters(lines.join('\n'));
 }
 
+/**
+ * Renders the prompt as text. With role groups, each message goes under a line with its role.
+ */
+function renderPrompt(
+  composition: BuildTarget['composition'],
+  data: Record<string, unknown>,
+): string {
+  const messages = composition.build(data).asMessages();
+  const hasRoleGroups = composition.components.some((item) => 'components' in item);
+  return messages
+    .map(({ role, content }) => (hasRoleGroups ? `--- ${role} ---\n${content}` : content))
+    .join('\n\n');
+}
+
 function resolveFixturesToProcess(
   fixtures: Record<string, Record<string, unknown>> | undefined,
 ): Record<string, Record<string, unknown>> {
@@ -306,7 +320,7 @@ export async function generatePreviews(
     let buildFailed = false;
 
     try {
-      rendered = composition.build(dataWithPlaceholders).asString();
+      rendered = renderPrompt(composition, dataWithPlaceholders);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // A complete fixture must build, and the values an incomplete one has must be valid.

@@ -2,7 +2,8 @@ import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { createPromptComponent } from '../component/component.factory.js';
 import { createPromptComposition } from './composition.factory.js';
-import type { ComposableComponent, PromptComposition } from './composition.types.js';
+import type { ComposableComponent, PromptComposition, RoleGroup } from './composition.types.js';
+import type { UniversalPromptInstance } from '../utils/core.types.js';
 
 const roleComponent = createPromptComponent({
   key: 'role',
@@ -102,5 +103,71 @@ describe('composition build input types', () => {
 
     expectTypeOf(composition).toExtend<PromptComposition>();
     expectTypeOf<PromptComposition['build']>().parameter(0).toBeUnknown();
+  });
+
+  describe('role groups', () => {
+    const composition = createPromptComposition({
+      id: 'grouped',
+      components: [
+        staticComponent,
+        { role: 'system', components: [roleComponent] },
+        { role: 'user', components: [taskComponent] },
+      ],
+    });
+
+    it('should infer the build input through the groups', () => {
+      expectTypeOf(composition.build).parameter(0).toEqualTypeOf<{
+        role: string;
+        task: string;
+        priority?: number | undefined;
+      }>();
+    });
+
+    it('should require one of the roles of the composition in asString()', () => {
+      expectTypeOf(composition.build)
+        .returns.toHaveProperty('asString')
+        .parameters.toEqualTypeOf<[role: 'system' | 'user']>();
+    });
+
+    it('should count components outside the groups as system', () => {
+      const loose = createPromptComposition({
+        id: 'loose-system',
+        components: [roleComponent, { role: 'user', components: [taskComponent] }],
+      });
+      expectTypeOf(loose.build)
+        .returns.toHaveProperty('asString')
+        .parameters.toEqualTypeOf<[role: 'system' | 'user']>();
+    });
+
+    it('should take no role in asString() without groups', () => {
+      const plain = createPromptComposition({ id: 'plain', components: [roleComponent] });
+      expectTypeOf(plain.build).returns.toHaveProperty('asString').parameters.toEqualTypeOf<[]>();
+    });
+
+    it('should reject an unknown role', () => {
+      createPromptComposition({
+        id: 'valid-role',
+        components: [{ role: 'assistant', components: [roleComponent] }],
+      });
+      expectTypeOf<{
+        role: 'developer';
+        components: [];
+      }>().not.toExtend<RoleGroup>();
+    });
+
+    it('should fall back to any record when the components of a group are not a tuple', () => {
+      const components: ComposableComponent[] = [roleComponent];
+      const loose = createPromptComposition({
+        id: 'loose-group',
+        components: [{ role: 'user', components }, taskComponent],
+      });
+
+      expectTypeOf(loose.build).parameter(0).toEqualTypeOf<Record<string, unknown>>();
+    });
+
+    it('should fit into a list of PromptComposition and a UniversalPromptInstance', () => {
+      expectTypeOf(composition).toExtend<PromptComposition>();
+      expectTypeOf<ReturnType<typeof composition.build>>().toExtend<UniversalPromptInstance>();
+    });
   });
 });

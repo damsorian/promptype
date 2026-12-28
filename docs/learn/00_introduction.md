@@ -48,26 +48,29 @@ const task = createPromptComponent({
 
 const assistant = createPromptComposition({
   id: 'assistant',
-  components: [role, task],
-  messageRoles: { role: 'system', task: 'user' },
+  components: [
+    { role: 'system', components: [role] },
+    { role: 'user', components: [task] },
+  ],
 });
 
 const prompt = assistant.build({ role: 'data analyst', task: 'Explain the trend' });
 ```
 
-Read it as text, or as chat messages:
+Read it as chat messages, or as the text of one role:
 
 ```ts
-prompt.asString();
-// You are a data analyst.
-// Task: Explain the trend
-
 prompt.asMessages();
 // [
 //   { role: 'system', content: 'You are a data analyst.' },
 //   { role: 'user', content: 'Task: Explain the trend' },
 // ]
+
+prompt.asString('system');
+// You are a data analyst.
 ```
+
+When no field has text from users, `components: [role, task]` is enough, and `asString()` returns the whole prompt.
 
 ---
 

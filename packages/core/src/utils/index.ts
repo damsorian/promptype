@@ -4,6 +4,7 @@
 
 export type {
   ChatMessage,
+  MessageRole,
   UniversalPromptInstance,
   BuildOptions,
   ComponentMetadata,

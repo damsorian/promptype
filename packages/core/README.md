@@ -77,7 +77,7 @@ Promptype does not count tokens or escape the values it inserts.
 
 - [README](https://github.com/damsorian/promptype#readme): every feature, with examples
 - [Guides](https://github.com/damsorian/promptype/tree/main/docs/learn): one topic each, in reading order
-- [Changelog](https://github.com/damsorian/promptype/blob/main/packages/core/CHANGELOG.md): how to upgrade from 1.x
+- [Changelog](https://github.com/damsorian/promptype/blob/main/packages/core/CHANGELOG.md): how to upgrade from an earlier version
 
 ---
 

@@ -142,7 +142,7 @@ export function assertKnownOptions(
   }
 
   throw new Error(
-    `[Promptype] Unknown option "${unknownOption}" in ${contextLabel}.\n` +
+    `[Promptype] Unknown option "${_toSafeText(unknownOption)}" in ${contextLabel}.\n` +
       `> Valid options: ${Object.keys(knownOptions).join(', ')}.`,
   );
 }

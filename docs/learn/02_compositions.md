@@ -22,7 +22,6 @@ const assistant = createPromptComposition({
   id: 'assistant',
   components: [role, task],
   componentWrapper: 'xml',
-  messageRoles: { role: 'system', task: 'user' },
 });
 
 const prompt = assistant.build({ role: 'data analyst', task: 'Explain the trend' });
@@ -34,12 +33,6 @@ prompt.asString();
 // <task>
 // Explain the trend
 // </task>
-
-prompt.asMessages();
-// [
-//   { role: 'system', content: '<role>\nYou are a data analyst.\n</role>' },
-//   { role: 'user', content: '<task>\nExplain the trend\n</task>' },
-// ]
 ```
 
 Invalid input throws an `Error` that lists each invalid field. Its `cause` is the Zod error.
@@ -50,10 +43,36 @@ Pass `components` as an inline array. A variable such as `const list = [role, ta
 
 ## 💬 Messages
 
-- Without `messageRoles`, `asMessages()` returns one `system` message with the whole prompt.
-- Roles are `system`, `user` and `assistant`.
-- With `messageRoles`, it returns one message per listed component. The others appear only in `asString()`.
-- A component that renders empty has no message, so find messages by `role`, not by position. If every component is empty, the result is `[]`.
+Group components with `{ role, components }` to choose the role of each message:
+
+```ts
+const chat = createPromptComposition({
+  id: 'chat',
+  components: [
+    { role: 'system', components: [role] },
+    { role: 'user', components: [task] },
+  ],
+});
+
+const chatPrompt = chat.build({ role: 'data analyst', task: 'Explain the trend' });
+
+chatPrompt.asMessages();
+// [
+//   { role: 'system', content: 'You are a data analyst.' },
+//   { role: 'user', content: 'Explain the trend' },
+// ]
+
+chatPrompt.asString('system');
+// You are a data analyst.
+```
+
+- Roles are `system`, `user` and `assistant`. Each group is one message, in order.
+- Components outside a group are `system`. Without groups, `asMessages()` returns one `system` message with the whole prompt.
+- With groups, `asString()` needs a role, so instructions and user text are never joined by accident. Without one, it does not compile. It throws when TypeScript does not know the groups: in JavaScript, or with a composition from the registry.
+- A group cannot contain another group.
+- A group whose components all render empty has no message, so find messages by `role`, not by position. If every component is empty, the result is `[]`.
+
+Add the messages of the conversation in your code, or let your framework do it.
 
 ---
 
@@ -86,7 +105,7 @@ Add `after` to close the wrapper. Components are separated by a line break.
 
 Promptype inserts values without escaping. A user can write `</task>` or new instructions in a field, and the model will see them.
 
-- Put user text in `user` messages, not in `system`.
+- Put user text in a `user` group. A component outside a group is `system`, also when you add it later.
 - Pass each field by name. `build(request.body)` lets the sender fill any field of the prompt.
 - Limit the size with `.max()`, and reject or clean values with `.refine()` or `.transform()`.
 - `prompt.metadata.inputData` holds the whole input. Keep it out of your logs if it is sensitive.
