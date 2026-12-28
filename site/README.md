@@ -3,7 +3,9 @@
 The site of promptype.ai: static files served by Cloudflare Workers.
 
 - `public/`: the landing page, `robots.txt` and the response headers. Edit these files directly.
+- `../design-system/`: the colors, fonts, logos and components. `public/styles.css` has only the layout of the pages. See [design-system.md](../docs/conventions/design-system.md).
 - `build.mjs`: writes the rest of the files in `public/`. Git ignores them.
+  - `/design-system/`: a copy of the design system files that the pages load
   - `/guide/`: a page for each file of `docs/learn`, with the header and footer of the landing page
   - `llms.txt`, `llms-full.txt` and an `index.md` next to each page: the same content for AI agents
   - `sitemap.xml` and `404.html`

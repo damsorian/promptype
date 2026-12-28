@@ -18,6 +18,9 @@ packages/
 
 examples/ # Example projects, also used as CLI test cases
 
+design-system/ # Brand guide, tokens and components
+site/ # promptype.ai, uses design-system
+
 docs/
 ├── conventions/ # Commits, branches, file naming, releases
 └── learn/ # Tutorials and guides
@@ -33,6 +36,7 @@ npm run test # vitest
 npm run validate # build + typecheck + lint + test
 npm run validate:ci # validate with strict lint and CLI cases (what CI runs)
 npm run test -w packages/core # run tests for a specific package
+npm run design:build # write design-system/tokens.css from tokens.json
 npm run changeset # add a changeset when a published package changes
 ```
 
@@ -41,6 +45,7 @@ npm run changeset # add a changeset when a published package changes
 - Commits, branches and pull requests: `docs/conventions/commits-and-branches.md`
 - File naming: `docs/conventions/file-naming.md`
 - Changesets and releases: `docs/conventions/release-process.md`
+- Design system and site styles: `docs/conventions/design-system.md`
 - Pull request template: `.github/pull_request_template.md`
 
 ## Core Principles

@@ -1,0 +1,58 @@
+<!-- @dsCard group="Composition" height=180 -->
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>Slot</title>
+    <link rel="stylesheet" href="../../tokens.css" />
+    <link rel="stylesheet" href="../bundle.css" />
+    <style>
+      body {
+        padding: var(--space-6);
+      }
+      ol {
+        width: 18rem;
+        padding: var(--space-3);
+        background: var(--loam);
+      }
+      b {
+        color: var(--part);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <ol>
+      <li class="slot" style="--part: var(--clay)">
+        <button type="button" aria-label="Move role with the arrow keys">
+          <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true">
+            <path
+              d="M1 2h3v3H1zM6 2h3v3H6zM1 7h3v3H1zM6 7h3v3H6zM1 12h3v3H1zM6 12h3v3H6z"
+              fill="currentColor"
+            />
+          </svg></button
+        ><code><b>role</b>,</code>
+      </li>
+      <li class="slot held" style="--part: var(--moss)">
+        <button type="button" aria-label="Move customer with the arrow keys">
+          <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true">
+            <path
+              d="M1 2h3v3H1zM6 2h3v3H6zM1 7h3v3H1zM6 7h3v3H6zM1 12h3v3H1zM6 12h3v3H6z"
+              fill="currentColor"
+            />
+          </svg></button
+        ><code><b>customer</b>,</code>
+      </li>
+      <li class="slot" style="--part: var(--ochre)">
+        <button type="button" aria-label="Move policies with the arrow keys">
+          <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true">
+            <path
+              d="M1 2h3v3H1zM6 2h3v3H6zM1 7h3v3H1zM6 7h3v3H6zM1 12h3v3H1zM6 12h3v3H6z"
+              fill="currentColor"
+            />
+          </svg></button
+        ><code><b>policies</b>,</code>
+      </li>
+    </ol>
+  </body>
+</html>
